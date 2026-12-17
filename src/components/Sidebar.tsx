@@ -17,6 +17,7 @@ const navItems: { id: View; label: string; icon: string }[] = [
   { id: 'photos', label: 'Fotos', icon: 'photo' },
   { id: 'videos', label: 'Vídeos', icon: 'video' },
   { id: 'library', label: 'Biblioteca', icon: 'library' },
+  { id: 'device', label: 'Meu celular', icon: 'device' },
 ];
 
 function Icon({ name }: { name: string }) {
@@ -26,6 +27,7 @@ function Icon({ name }: { name: string }) {
     case 'photo': return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.2"/><path d="M21 16l-5.2-5.2L6 20"/></svg>;
     case 'video': return <svg {...common}><rect x="3" y="5" width="14" height="14" rx="2.5"/><path d="M17 9l4-2v10l-4-2z"/><path d="M9 9l4 3-4 3z"/></svg>;
     case 'library': return <svg {...common}><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H20v14H6.5A2.5 2.5 0 0 1 4 15.5z"/><path d="M4 6.5v9A2.5 2.5 0 0 1 6.5 13H20"/></svg>;
+    case 'device': return <svg {...common}><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M10 17h4"/></svg>;
     case 'settings': return <svg {...common}><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M19 12a7 7 0 0 0-.1-1l2.1-1.6-1.8-3.1-2.5 1a7 7 0 0 0-1.7-1l-.4-2.7h-3.6l-.4 2.7a7 7 0 0 0-1.7 1l-2.5-1-1.8 3.1L5.1 11a7 7 0 0 0 0 2l-2.1 1.6 1.8 3.1 2.5-1c.5.4 1.1.8 1.7 1l.4 2.7h3.6l.4-2.7c.6-.2 1.2-.6 1.7-1l2.5 1 1.8-3.1L18.9 13c.1-.3.1-.7.1-1Z"/></svg>;
     case 'cloud': return <svg {...common}><path d="M7 18h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.7 1.5A3.5 3.5 0 0 0 7 18Z"/></svg>;
     case 'download': return <svg {...common}><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 19h14"/></svg>;
@@ -108,3 +110,4 @@ export function Sidebar({ view, onNavigate, open, onClose, user, stats, canInsta
     </>
   );
 }
+

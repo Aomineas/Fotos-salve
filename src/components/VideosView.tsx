@@ -57,7 +57,7 @@ function VideoCard({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => 
         <div className="media-avatar">V</div>
         <div className="media-text">
           <p className="media-title" title={item.fileName}>{item.fileName}</p>
-          <p className="media-sub">Salvo na nuvem <span className="media-dot">•</span> {fmtBytes(item.size)}</p>
+          <p className="media-sub"><span className="cloud-badge" title="Salvo na nuvem"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg>Na nuvem</span> <span className="media-dot">•</span> {fmtBytes(item.size)}</p>
           <p className="media-sub">{new Date(item.dateUploaded).toLocaleDateString('pt-BR')}</p>
         </div>
       </div>

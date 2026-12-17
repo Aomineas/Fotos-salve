@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { authRequired, hashPassword, publicUser, signToken, verifyPassword } from './auth.js';
-import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, insertMedia, listMedia, nowISO, uid } from './db.js';
+import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, getUserByGoogleId, insertMedia, listMedia, nowISO, uid, updateUser } from './db.js';
 import { deleteTelegramMessage, fetchTelegramFileStream, getStorageStatus, isStorageReady, sendCode, confirmCode, confirmPassword, sendMedia, logoutStorage } from './telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,9 +20,56 @@ app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString() }));
 
+app.get('/api/public-config', (_req, res) => {
+  const ids = googleClientIds();
+  res.json({
+    googleClientId: ids[0] || '',
+    googleEnabled: ids.length > 0,
+  });
+});
+
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const safeName = (name) => String(name || 'arquivo').replace(/[^\w.\-()\s]/g, '_').slice(0, 120) || 'arquivo';
 const kindFromMime = (m) => (m || '').startsWith('video/') ? 'video' : 'photo';
+
+const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+function googleClientIds() {
+  return GOOGLE_CLIENT_ID.split(',').map(s => s.trim()).filter(Boolean);
+}
+async function verifyGoogleCredential(credential) {
+  const ids = googleClientIds();
+  if (!ids.length) {
+    const err = new Error('Login com Google não está configurado no servidor.');
+    err.status = 503;
+    throw err;
+  }
+  const resp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(String(credential || ''))}`);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const err = new Error('Token do Google inválido ou expirado.');
+    err.status = 401;
+    throw err;
+  }
+  const aud = String(data.aud || '');
+  if (!ids.includes(aud)) {
+    const err = new Error('Token do Google não pertence a este app.');
+    err.status = 401;
+    throw err;
+  }
+  const email = String(data.email || '').trim().toLowerCase();
+  const emailVerified = String(data.email_verified) === 'true' || data.email_verified === true;
+  if (!email || !emailVerified) {
+    const err = new Error('E-mail do Google não verificado.');
+    err.status = 401;
+    throw err;
+  }
+  return {
+    googleId: String(data.sub || ''),
+    email,
+    name: String(data.name || email.split('@')[0] || 'Usuário').trim().slice(0, 80),
+    picture: String(data.picture || '').trim() || null,
+  };
+}
 
 function requireAdmin(req, res, next) {
   const key = req.headers['x-admin-key'] || req.query.key || '';
@@ -47,11 +94,44 @@ app.post('/api/auth/register', asyncHandler(async (req, res) => {
 
 app.post('/api/auth/login', asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
-  const user = getUserByEmail(String(email || ''));
-  if (!user || !verifyPassword(String(password || ''), user.passwordHash)) {
+  const user = getUserByEmail(String(email || '').trim().toLowerCase());
+  if (!user || !user.passwordHash) {
+    return res.status(401).json({ error: user ? 'Esta conta usa login com Google. Clique em "Continuar com Google".' : 'E-mail ou senha incorretos.' });
+  }
+  if (!verifyPassword(String(password || ''), user.passwordHash)) {
     return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
   }
   res.json({ token: signToken(user), user: publicUser(user) });
+}));
+
+app.post('/api/auth/google', asyncHandler(async (req, res) => {
+  const { credential } = req.body || {};
+  if (!credential) return res.status(400).json({ error: 'Credencial do Google ausente.' });
+  const g = await verifyGoogleCredential(credential);
+
+  let user = getUserByGoogleId(g.googleId);
+  if (!user) {
+    const byEmail = getUserByEmail(g.email);
+    if (byEmail) {
+      user = updateUser(byEmail.id, { googleId: g.googleId, picture: byEmail.picture || g.picture || null, name: byEmail.name || g.name });
+    } else {
+      user = createUser({
+        name: g.name,
+        email: g.email,
+        passwordHash: null,
+        googleId: g.googleId,
+        picture: g.picture,
+      });
+    }
+  } else {
+    const patch = {};
+    if (g.picture && g.picture !== user.picture) patch.picture = g.picture;
+    if (!user.name && g.name) patch.name = g.name;
+    if (Object.keys(patch).length) user = updateUser(user.id, patch);
+  }
+
+  const token = signToken(user);
+  res.json({ token, user: publicUser(user) });
 }));
 
 app.get('/api/auth/me', authRequired, asyncHandler(async (req, res) => {

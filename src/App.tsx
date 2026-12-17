@@ -9,6 +9,7 @@ import { HomeView } from './components/HomeView';
 import { PhotosView } from './components/PhotosView';
 import { VideosView } from './components/VideosView';
 import { LibraryView } from './components/LibraryView';
+import { DeviceView } from './components/DeviceView';
 import { SettingsView } from './components/SettingsView';
 import { UploadModal } from './components/UploadModal';
 import { MediaViewer } from './components/MediaViewer';
@@ -152,7 +153,7 @@ export function App() {
       if (!ok) {
         setItems(prev => {
           const seen = new Set(prev.map(p => p.id));
-          return [...uploaded.filter(u => !seen.has(u.id)), ...prev].sort((a, b) => +new Date(b.dateUploaded) - +new Date(a.dateUploaded));
+          return [...uploaded.filter(u => !seen.has(u.id)), ...prev].sort((a, b) => +new Date((b as any).createdAt || (b as any).dateUploaded || 0) - +new Date((a as any).createdAt || (a as any).dateUploaded || 0));
         });
       }
     }
@@ -232,6 +233,7 @@ export function App() {
     if (view === 'photos') return <PhotosView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('photo')} search={search} />;
     if (view === 'videos') return <VideosView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('video')} search={search} />;
     if (view === 'library') return <LibraryView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('photo')} search={search} />;
+        if (view === 'device') return <DeviceView cloudItems={items} storageReady={storageReady} onNotify={notify} onUploadFiles={async (files, kind) => { await handleUpload(files, kind); }} />;
     if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} />;
     return <HomeView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onNavigatePhotos={() => setView('photos')} onNavigateVideos={() => setView('videos')} onUpload={() => openUpload('photo')} search={search} />;
   })();

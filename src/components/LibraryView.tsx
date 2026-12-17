@@ -61,7 +61,7 @@ function Row({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => void; 
       <div className="media-row-info">
         <p className="media-row-title" title={item.fileName}>{item.fileName}</p>
         <p className="media-row-meta">{item.kind === 'photo' ? 'Foto' : 'Vídeo'} • {fmtBytes(item.size)} • {new Date(item.dateUploaded).toLocaleString('pt-BR')}</p>
-        <p className="media-row-meta" style={{marginTop:6, color:'#8f96ff'}}>Salvo na nuvem</p>
+        <p className="media-row-meta" style={{marginTop:6}}><span className="cloud-badge" title="Salvo na nuvem"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg>Na nuvem</span></p>
       </div>
       <div className="media-row-actions" onClick={(e)=>e.stopPropagation()}>
         <a className="icon-btn" href={src} download={item.fileName} title="Baixar" aria-label="Baixar" onClick={(e)=>e.stopPropagation()}>

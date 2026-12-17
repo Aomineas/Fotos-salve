@@ -4,7 +4,7 @@ const TOKEN_KEY = 'fotos-salve-token';
 
 // URL pública padrão do backend (sempre automática).
 // Se o endereço mudar, altere aqui ou defina VITE_API_BASE no build.
-const DEFAULT_PUBLIC_API = 'https://fotos-salve-welder.loca.lt';
+const DEFAULT_PUBLIC_API = 'https://fotos-salve.onrender.com';
 
 function normalizeBase(v: string) {
   return (v || '').trim().replace(/\/+$/, '');
@@ -64,10 +64,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  getPublicConfig: () => request<{ googleClientId: string; googleEnabled: boolean }>('/api/public-config'),
   register: (name: string, email: string, password: string) =>
     request<{ token: string; user: User }>('/api/auth/register', { method: 'POST', body: JSON.stringify({ name, email, password }) }),
   login: (email: string, password: string) =>
     request<{ token: string; user: User }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  googleLogin: (credential: string) =>
+    request<{ token: string; user: User }>('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
   me: () => request<{ user: User; storage: { ready: boolean } }>('/api/auth/me'),
   updateProfile: (name: string) =>
     request<{ user: User }>('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ name }) }),

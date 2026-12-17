@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fotos-salve-v1';
+const CACHE_NAME = 'fotos-salve-v2';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

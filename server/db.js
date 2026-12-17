@@ -30,15 +30,28 @@ export function nowISO() { return new Date().toISOString(); }
 
 export function getUserByEmail(email) {
   const db = load();
-  return db.users.find(u => u.email.toLowerCase() === String(email).toLowerCase()) || null;
+  return db.users.find(u => u.email.toLowerCase() === String(email || '').toLowerCase()) || null;
+}
+export function getUserByGoogleId(googleId) {
+  const db = load();
+  return db.users.find(u => u.googleId && u.googleId === String(googleId)) || null;
 }
 export function getUserById(id) {
   const db = load();
   return db.users.find(u => u.id === id) || null;
 }
-export function createUser({ name, email, passwordHash }) {
+export function createUser({ name, email, passwordHash, googleId = null, picture = null, provider = 'local' }) {
   const db = load();
-  const user = { id: uid('usr_'), name: name.trim(), email: email.trim().toLowerCase(), passwordHash, createdAt: nowISO() };
+  const user = {
+    id: uid('u_'),
+    name,
+    email: String(email).toLowerCase(),
+    passwordHash: passwordHash || null,
+    googleId: googleId || null,
+    picture: picture || null,
+    provider,
+    createdAt: nowISO(),
+  };
   db.users.push(user);
   save(db);
   return user;
@@ -47,24 +60,27 @@ export function updateUser(id, patch) {
   const db = load();
   const idx = db.users.findIndex(u => u.id === id);
   if (idx === -1) return null;
-  db.users[idx] = { ...db.users[idx], ...patch };
+  db.users[idx] = { ...db.users[idx], ...patch, id: db.users[idx].id, email: db.users[idx].email, createdAt: db.users[idx].createdAt };
   save(db);
   return db.users[idx];
 }
 
-export function listMedia(userId) {
-  const db = load();
-  return db.media.filter(m => m.userId === userId).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-}
-export function getMediaById(userId, id) {
-  const db = load();
-  return db.media.find(m => m.userId === userId && m.id === id) || null;
-}
 export function insertMedia(item) {
   const db = load();
   db.media.push(item);
   save(db);
   return item;
+}
+export function listMedia(userId, { kind } = {}) {
+  const db = load();
+  let items = db.media.filter(m => m.userId === userId);
+  if (kind === 'photo' || kind === 'video') items = items.filter(m => m.kind === kind);
+  items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return items;
+}
+export function getMediaById(userId, id) {
+  const db = load();
+  return db.media.find(m => m.userId === userId && m.id === id) || null;
 }
 export function deleteMedia(userId, id) {
   const db = load();

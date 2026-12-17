@@ -24,7 +24,7 @@ export interface Stats {
   storageReady?: boolean;
 }
 
-export type View = 'home' | 'photos' | 'videos' | 'library' | 'settings';
+export type View = 'home' | 'photos' | 'videos' | 'library' | 'device' | 'settings';
 
 export interface UploadState {
   isUploading: boolean;
@@ -32,6 +32,18 @@ export interface UploadState {
   currentFile: string;
   error: string | null;
   success: string | null;
+}
+
+export interface DeviceMediaItem {
+  id: string;
+  name: string;
+  kind: MediaKind;
+  mimeType: string;
+  size: number;
+  dateAdded: number; // unix seconds
+  uri: string;
+  path?: string;
+  inCloud: boolean;
 }
 
 export interface Toast {

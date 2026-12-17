@@ -38,5 +38,6 @@ export function publicUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
+    picture: user.picture || null,
   };
 }

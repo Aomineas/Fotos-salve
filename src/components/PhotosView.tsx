@@ -54,6 +54,7 @@ function PhotoCard({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => 
         <div className="photo-meta">
           <span className="photo-title" title={item.fileName}>{item.fileName}</span>
           <span className="photo-size">{fmtBytes(item.size)}</span>
+          <span className="cloud-badge" title="Salvo na nuvem"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg>Na nuvem</span>
         </div>
       </div>
     </article>
