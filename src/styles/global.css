@@ -230,6 +230,16 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid rgba(61,214,163,0.15); border-radius: 10px;
   font-size: 0.76rem; color: #9ddbc5; line-height: 1.6; text-align: center;
 }
+.auth-divider { display:flex; align-items:center; gap:12px; margin: 18px 0 14px; color: var(--ink-muted); font-size: 0.78rem; }
+.auth-divider::before, .auth-divider::after { content:""; flex:1; height:1px; background: var(--line); }
+.auth-google-wrap { display:flex; flex-direction:column; align-items:center; gap:10px; }
+.auth-google-btn-host { min-height: 44px; display:flex; justify-content:center; width:100%; }
+.auth-google-btn-host > div { display:flex; justify-content:center; width:100%; }
+.auth-google-note { font-size: 0.74rem; color: var(--ink-muted); text-align:center; line-height:1.5; }
+.auth-google-fallback { width:100%; height:46px; border:1px solid var(--line-strong); border-radius: 12px; background:#fff; color:#1f1f1f; font-weight:700; display:flex; align-items:center; justify-content:center; gap:10px; cursor:pointer; transition: transform .12s ease, box-shadow .2s ease; }
+.auth-google-fallback:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,0.18); }
+.auth-google-fallback:disabled { opacity:.7; cursor:not-allowed; transform:none; }
+.auth-google-fallback svg { width:18px; height:18px; flex:0 0 18px; }
 
 /* ===========================
    APP SHELL (YouTube-style)
