@@ -1,0 +1,9 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# SPA fallback (o app usa estado interno, mas isso evita 404 em refresh/links diretos)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
