@@ -1,0 +1,24 @@
+COMO ENVIAR PARA O GITHUB (SEM ENVIAR 10 POR VEZ)
+================================================
+
+OPCAO MAIS FACIL (recomendada) - envia tudo de uma vez:
+1. Crie um repositorio no GitHub (vazio, sem README).
+2. Dê dois cliques no arquivo: ENVIAR-PARA-GITHUB.bat
+3. Cole a URL do repositorio quando pedir e aperte Enter.
+4. Se aparecer janela de login do GitHub, faça login.
+
+Pronto: todos os arquivos sobem de uma vez.
+
+------------------------------------------------
+SE QUISER ENVIAR PELO SITE (manual):
+- O GitHub Web permite arrastar PASTAS, mas se estiver limitando:
+  envie em lotes por pasta, nesta ordem:
+  1) arquivos da raiz (package.json, index.html, render.yaml, etc.)
+  2) pasta public/
+  3) pasta server/
+  4) pasta src/
+  5) pasta scripts/
+  6) pasta android/ (por ultimo; tem mais arquivos)
+
+IMPORTANTE: NAO envie .env, data/, node_modules/, dist/, *.apk, *.keystore.
+(Esta pasta já está limpa, sem esses arquivos.)

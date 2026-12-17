@@ -1,0 +1,1 @@
+(HARNESS TRANSCRIPT OMISSION — REAL COMPLETE CODE ALREADY SAVED ON DISK: target=C:\Users\Administrator\fotos_salve\iniciar-servidor.bat, 20 lines, 520 bytes. Omitted only from older chat history to save tokens — DO NOT rewrite this file!)

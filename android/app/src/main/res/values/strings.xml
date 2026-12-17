@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fotos Salve</string>
+    <string name="title_activity_main">Fotos Salve</string>
+    <string name="package_name">com.fotossalve.app</string>
+    <string name="custom_url_scheme">com.fotossalve.app</string>
+</resources>
