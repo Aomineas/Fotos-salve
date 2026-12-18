@@ -1,6 +1,6 @@
 {
   "name": "fotos_salve",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Aplicativo Fotos Salve - backup de fotos e videos com armazenamento Telegram",
   "private": true,
   "scripts": {
@@ -27,6 +27,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@capgo/capacitor-social-login": "^9.0.3",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
