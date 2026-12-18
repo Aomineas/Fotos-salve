@@ -40,7 +40,18 @@ app.get('/api/public-config', (_req, res) => {
   });
 });
 
-(HARNESS TRANSCRIPT OMISSION — REAL COMPLETE CODE ALREADY SAVED ON DISK: target=C:\Users\Administrator\fotos_salve\server\index.js, 12 lines, 531 bytes. Omitted only from older chat history to save tokens — DO NOT rewrite this file!)
+app.get('/api/app-version', (req, res) => {
+  const base = APP_APK_URL || `${req.protocol}://${req.get('host')}`;
+  const apkUrl = APP_APK_URL || `${base}/downloads/Fotos-Salve.apk`;
+  res.json({
+    version: APP_VERSION,
+    versionCode: APP_VERSION_CODE,
+    apkUrl,
+    notes: 'Melhorias de estabilidade, login e sincronização das suas fotos.',
+    required: false,
+    minSupportedCode: 1,
+  });
+});
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const safeName = (name) => String(name || 'arquivo').replace(/[^\w.\-()\s]/g, '_').slice(0, 120) || 'arquivo';
