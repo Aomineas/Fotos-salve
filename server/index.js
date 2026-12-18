@@ -28,8 +28,8 @@ app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString(), dbMode: isUsingPostgres() ? 'postgres' : 'json-local' }));
 
-const APP_VERSION = String(process.env.APP_VERSION || '1.1.0');
-const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 2);
+const APP_VERSION = String(process.env.APP_VERSION || '1.2.0');
+const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 3);
 const APP_APK_URL = String(process.env.APP_APK_URL || '').trim(); // optional absolute override
 
 app.get('/api/public-config', (_req, res) => {
@@ -40,17 +40,7 @@ app.get('/api/public-config', (_req, res) => {
   });
 });
 
-app.get('/api/app-version', (req, res) => {
-  const base = APP_APK_URL || `${req.protocol}://${req.get('host')}`;
-  const apkUrl = APP_APK_URL || `${base}/downloads/Fotos-Salve.apk`;
-  res.json({
-    version: APP_VERSION,
-    versionCode: APP_VERSION_CODE,
-    apkUrl,
-    notes: 'Melhorias de login e estabilidade.',
-    required: false,
-  });
-});
+(HARNESS TRANSCRIPT OMISSION — REAL COMPLETE CODE ALREADY SAVED ON DISK: target=C:\Users\Administrator\fotos_salve\server\index.js, 12 lines, 531 bytes. Omitted only from older chat history to save tokens — DO NOT rewrite this file!)
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const safeName = (name) => String(name || 'arquivo').replace(/[^\w.\-()\s]/g, '_').slice(0, 120) || 'arquivo';

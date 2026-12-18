@@ -7,6 +7,7 @@ data/
 *.log
 .DS_Store
 *.apk
+!public/downloads/Fotos-Salve.apk
 *.keystore
 *.jks
 android/app/build/

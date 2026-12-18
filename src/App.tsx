@@ -14,6 +14,7 @@ import { SettingsView } from './components/SettingsView';
 import { UploadModal } from './components/UploadModal';
 import { MediaViewer } from './components/MediaViewer';
 import { UpdateBanner } from './components/UpdateBanner';
+import type { UpdateInfo } from './update';
 
 const emptyStats: Stats = { totalCount: 0, photosCount: 0, videosCount: 0, totalBytes: 0, photoBytes: 0, videoBytes: 0 };
 const emptyUpload: UploadState = { isUploading: false, progress: 0, error: null, currentFileName: '', currentIndex: 0, total: 0 };
@@ -40,6 +41,7 @@ export function App() {
   const [isStandalone, setIsStandalone] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [pullY, setPullY] = useState(0);
+  const [manualUpdate, setManualUpdate] = useState<UpdateInfo | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const pullingRef = useRef(false);
@@ -307,7 +309,7 @@ export function App() {
     if (view === 'videos') return <VideosView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('video')} search={search} />;
     if (view === 'library') return <LibraryView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('photo')} search={search} />;
         if (view === 'device') return <DeviceView cloudItems={items} onUploadFiles={async (files, kind) => { await handleUpload(files, kind); }} onOpenCloud={openViewer} onRefreshCloud={async () => { await refreshMedia({ silent: true }); }} search={search} quota={quota} />;
-    if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} />;
+    if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} onUpdateFound={(info) => setManualUpdate(info)} />;
     return <HomeView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onNavigatePhotos={() => setView('photos')} onNavigateVideos={() => setView('videos')} onUpload={() => openUpload('photo')} search={search} />;
   })();
 
@@ -369,7 +371,7 @@ export function App() {
         />
       )}
 
-      <UpdateBanner />
+      <UpdateBanner manualInfo={manualUpdate} onManualHandled={() => setManualUpdate(null)} />
       <ToastHost toasts={toasts} />
     </div>
   );

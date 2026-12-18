@@ -25,3 +25,9 @@ services:
         sync: false
       - key: TELEGRAM_SESSION
         sync: false
+      - key: APP_VERSION
+        value: "1.2.0"
+      - key: APP_VERSION_CODE
+        value: "3"
+      - key: APP_APK_URL
+        sync: false

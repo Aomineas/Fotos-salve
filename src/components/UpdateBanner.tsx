@@ -1,66 +1,60 @@
 import { useEffect, useState } from 'react';
-import { getApiBase } from '../api';
+import { checkForUpdate, dismissVersion, APP_VERSION, type UpdateInfo } from '../update';
 
-const LOCAL_VERSION = '1.1.0';
-const LOCAL_CODE = 2;
-const DISMISS_KEY = 'fotos-salve-dismiss-update';
-
-function cmp(a: string, b: string) {
-  const pa = a.split('.').map(n => parseInt(n,10)||0);
-  const pb = b.split('.').map(n => parseInt(n,10)||0);
-  for (let i=0;i<Math.max(pa.length,pb.length);i++){ const da=pa[i]||0, db=pb[i]||0; if(da>db) return 1; if(da<db) return -1; }
-  return 0;
+interface Props {
+  manual?: UpdateInfo | null;
+  onManualClose?: () => void;
 }
 
-export function UpdateBanner() {
-  const [info, setInfo] = useState<{version:string;versionCode?:number;apkUrl:string;notes?:string;required?:boolean} | null>(null);
+export function UpdateBanner({ manual = null, onManualClose }: Props) {
+  const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [show, setShow] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     let dead = false;
     (async () => {
-      try {
-        const base = getApiBase();
-        const url = (base ? base : '') + '/api/app-version?_=' + Date.now();
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (dead || !data?.version) return;
-        const remoteCode = Number(data.versionCode || 0);
-        const newer = remoteCode > 0 ? remoteCode > LOCAL_CODE : cmp(String(data.version), LOCAL_VERSION) > 0;
-        if (!newer) return;
-        const dismissed = localStorage.getItem(DISMISS_KEY);
-        if (!data.required && dismissed === String(data.version)) return;
-        setInfo(data);
-        setShow(true);
-      } catch { /* sem bloqueio se offline */ }
+      const r = await checkForUpdate();
+      if (dead || !r.update) return;
+      setInfo(r.update);
+      setShow(true);
     })();
     return () => { dead = true; };
   }, []);
 
-  if (!show || !info) return null;
+  // manual trigger (from Settings "Verificar atualização")
+  useEffect(() => {
+    if (manual) {
+      setInfo(manual);
+      setShow(true);
+      setDownloading(false);
+    }
+  }, [manual]);
+
+  const active = show && (manual || info);
+  const current = manual || info;
+  if (!active || !current) return null;
 
   const onUpdate = () => {
     setDownloading(true);
-    // dispara download pelo Download Manager do Android (sem abrir navegador)
-    const url = info.apkUrl + (info.apkUrl.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(info.version);
-    // cria um link e clica (mantém dentro do WebView / dispara download)
+    const url = current.apkUrl + (current.apkUrl.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(current.version);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Fotos-Salve.apk';
+    a.target = '_blank';
     a.rel = 'noopener';
+    a.download = `Fotos-Salve-${current.version}.apk`;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    // fallback
-    setTimeout(() => { if (downloading) window.location.href = url; }, 1200);
-    setTimeout(() => setDownloading(false), 6000);
+    // fallback: navegação direta (WebView/Android baixa via DownloadManager)
+    setTimeout(() => { window.location.href = url; }, 900);
+    setTimeout(() => setDownloading(false), 8000);
   };
 
   const onDismiss = () => {
-    if (info && !info.required) localStorage.setItem(DISMISS_KEY, String(info.version));
+    if (!current.required && !manual) dismissVersion(current.version);
     setShow(false);
+    if (manual) onManualClose?.();
   };
 
   return (
@@ -70,15 +64,15 @@ export function UpdateBanner() {
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         </div>
         <h3>Nova atualização disponível</h3>
-        <p className="update-ver">Versão {info.version} <span className="update-ver-old">(você tem {LOCAL_VERSION})</span></p>
-        <p className="update-notes">{info.notes || 'Uma nova versão do Fotos Salve está pronta com melhorias.'}</p>
+        <p className="update-ver">Versão {current.version} <span className="update-ver-old">(você tem {APP_VERSION})</span></p>
+        <p className="update-notes">{current.notes || 'Uma nova versão do Fotos Salve está pronta com melhorias e correções.'}</p>
         <div className="update-actions">
           <button className="btn-primary" onClick={onUpdate} disabled={downloading}>
             {downloading ? 'Baixando atualização...' : 'Atualizar agora'}
           </button>
-          {!info.required && <button className="btn-soft" onClick={onDismiss} disabled={downloading}>Agora não</button>}
+          {!current.required && <button className="btn-soft" onClick={onDismiss} disabled={downloading}>Agora não</button>}
         </div>
-        <p className="update-hint">O download será feito pelo app. Ao terminar, toque na notificação para instalar.</p>
+        <p className="update-hint">O download será feito pelo app. Ao terminar, toque na notificação/arquivo para instalar (permita “Instalar apps desconhecidos” se o Android pedir).</p>
       </div>
     </div>
   );

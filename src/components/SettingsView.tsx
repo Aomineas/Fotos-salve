@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import type { User, Stats } from '../types';
+import { APP_VERSION, checkForUpdate, clearDismissedVersion, type UpdateInfo } from '../update';
 
 interface Props {
   user: User;
@@ -8,6 +9,7 @@ interface Props {
   onUserUpdate: (user: User) => void;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
   onLogout: () => void;
+  onUpdateFound?: (info: UpdateInfo) => void;
 }
 
 function fmtBytes(bytes: number) {
@@ -17,9 +19,10 @@ function fmtBytes(bytes: number) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout }: Props) {
+export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout, onUpdateFound }: Props) {
   const [name, setName] = useState(user.name);
   const [savingName, setSavingName] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const saveName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,6 +37,24 @@ export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout }: 
       onNotify('error', err.message || 'Erro ao atualizar nome.');
     } finally {
       setSavingName(false);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      clearDismissedVersion();
+      const r = await checkForUpdate({ force: true });
+      if (r.update) {
+        onNotify('info', `Nova versão ${r.update.version} disponível.`);
+        onUpdateFound?.(r.update);
+      } else if (r.latest) {
+        onNotify('success', `Você já está na versão mais recente (${APP_VERSION}).`);
+      } else {
+        onNotify('error', r.error || 'Não foi possível verificar agora.');
+      }
+    } finally {
+      setCheckingUpdate(false);
     }
   };
 
@@ -114,11 +135,16 @@ export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout }: 
           <p className="settings-card-sub">Seu app de fotos e vídeos, simples e seguro.</p>
           <ul className="about-list">
             <li><span className="about-k">App</span><span className="about-v">Fotos Salve</span></li>
-            <li><span className="about-k">Versão</span><span className="about-v">1.0.0 (Android)</span></li>
+            <li><span className="about-k">Versão</span><span className="about-v">{APP_VERSION} (Android)</span></li>
             <li><span className="about-k">Fotos</span><span className="about-v">{stats.photosCount}</span></li>
             <li><span className="about-k">Vídeos</span><span className="about-v">{stats.videosCount}</span></li>
           </ul>
           <p className="about-note">Suas mídias são sincronizadas automaticamente para sua conta, para você acessar com segurança.</p>
+          <div className="settings-actions" style={{ marginTop: 14 }}>
+            <button type="button" className="btn-primary" onClick={handleCheckUpdate} disabled={checkingUpdate}>
+              {checkingUpdate ? 'Verificando...' : 'Verificar atualização'}
+            </button>
+          </div>
         </section>
       </div>
     </div>
