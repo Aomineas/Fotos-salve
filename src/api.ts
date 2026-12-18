@@ -79,6 +79,7 @@ export const api = {
   logout: async () => { /* sessão é local (JWT); nada a invalidar no servidor */ },
 
   stats: () => request<Stats>('/api/stats'),
+  getStats: () => request<Stats>('/api/stats'),
   listMedia: (kind?: 'photo' | 'video') => request<{ items: MediaItem[]; stats: Stats }>(`/api/media${kind ? `?kind=${kind}` : ''}`),
 
   upload: async (file: File, onProgress?: (pct: number) => void) => {

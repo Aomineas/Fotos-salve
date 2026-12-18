@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { api, setToken } from '../api';
 import type { User } from '../types';
 
@@ -22,165 +24,217 @@ function loadGoogleScript() {
 }
 
 interface Props { onAuthenticated: (user: User) => void; }
+type Mode = 'login' | 'register';
+
+const CLOUDS = [
+  { cls: 'c1', top: '8%',  delay: '0s',   dur: '42s', scale: 1.1 },
+  { cls: 'c2', top: '18%', delay: '-12s', dur: '55s', scale: 0.8 },
+  { cls: 'c3', top: '58%', delay: '-25s', dur: '60s', scale: 1.3 },
+  { cls: 'c4', top: '72%', delay: '-8s',  dur: '48s', scale: 0.9 },
+  { cls: 'c5', top: '34%', delay: '-30s', dur: '38s', scale: 0.7 },
+  { cls: 'c6', top: '44%', delay: '-5s',  dur: '70s', scale: 1.0 },
+];
+
+function CloudSvg({ style, className }: { style?: React.CSSProperties; className?: string }) {
+  return (
+    <svg className={className} style={style} viewBox="0 0 180 100" fill="none" aria-hidden="true">
+      <path d="M25 78c-13 0-23-9.5-23-22 0-10.8 7.8-19.5 18.4-21.5C24 20 37 9 53.5 9c18 0 33 13 36 30 13.8 1.3 24.5 12.8 24.5 27 0 15-12.2 27-27.2 27H25z" fill="white" fillOpacity="0.92"/>
+      <path d="M40 78c-9 0-16-6.5-16-15 0-7.4 5.3-13.4 12.6-14.8C39.2 38 48.2 30.5 59.5 30.5c12.3 0 22.6 8.9 24.6 20.6 9.4.9 16.7 8.8 16.7 18.4 0 10.2-8.3 18.5-18.6 18.5H40z" fill="white"/>
+    </svg>
+  );
+}
 
 export function AuthPage({ onAuthenticated }: Props) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [googleClientId, setGoogleClientId] = useState('');
-  const [googleReady, setGoogleReady] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false); // web GSI ready
+  const [googleNativeReady, setGoogleNativeReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
-  const googleInitRef = useRef(false);
+  const native = Capacitor.isNativePlatform();
 
   useEffect(() => {
-    let alive = true;
-    api.getPublicConfig()
-      .then((cfg) => { if (!alive) return; setGoogleClientId((cfg.googleClientId || '').trim()); })
-      .catch(() => { /* sem google configurado: segue login normal */ });
-    return () => { alive = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!googleClientId) return;
     let cancelled = false;
     (async () => {
       try {
+        const cfg = await api.getPublicConfig();
+        if (cancelled) return;
+        const id = (cfg.googleClientId || '').trim();
+        setGoogleClientId(id);
+        if (!id) return;
+
+        if (native) {
+          // Login nativo (sem abrir navegador)
+          await SocialLogin.initialize({
+            google: {
+              webClientId: id, // usa o Web Client ID para obter idToken verificável no backend
+              mode: 'online',
+            },
+          });
+          if (!cancelled) setGoogleNativeReady(true);
+          return;
+        }
+
+        // Web: Google Identity Services (botão)
         await loadGoogleScript();
-        if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
-        // Re-render seguro ao alternar modo/tamanho
-        googleBtnRef.current.innerHTML = '';
+        if (cancelled || !window.google?.accounts?.id) return;
         window.google.accounts.id.initialize({
-          client_id: googleClientId,
+          client_id: id,
           callback: async (resp: any) => {
             const credential = resp?.credential;
-            if (!credential) { setError('Não foi possível autenticar com o Google. Tente novamente.'); return; }
-            setError(null);
-            setGoogleLoading(true);
+            if (!credential) { setError('O Google não retornou a credencial. Tente novamente.'); return; }
+            setLoading(true); setError(null);
             try {
-              const payload = await api.googleLogin(credential);
-              setToken(payload.token);
-              onAuthenticated(payload.user);
+              const r = await api.googleLogin(credential);
+              setToken(r.token);
+              onAuthenticated(r.user);
             } catch (err: any) {
-              setError(err?.message || 'Falha ao entrar com Google.');
-            } finally {
-              setGoogleLoading(false);
-            }
+              setError(err?.message || 'Não foi possível entrar com o Google.');
+            } finally { setLoading(false); }
           },
           ux_mode: 'popup',
           auto_select: false,
-          context: mode === 'register' ? 'signup' : 'signin',
+          context: 'signin',
         });
-        const width = Math.min(360, Math.max(260, Math.floor((googleBtnRef.current.parentElement?.clientWidth || 360) - 4)));
-        window.google.accounts.id.renderButton(googleBtnRef.current, {
-          theme: 'outline',
-          size: 'large',
-          shape: 'pill',
-          text: mode === 'register' ? 'signup_with' : 'continue_with',
-          logo_alignment: 'left',
-          width,
-        });
-        googleInitRef.current = true;
-        if (!cancelled) setGoogleReady(true);
+        setGoogleReady(true);
       } catch {
-        if (!cancelled) setGoogleReady(false);
+        /* ignora */
       }
     })();
     return () => { cancelled = true; };
-  }, [googleClientId, mode, onAuthenticated]);
+  }, [native, onAuthenticated]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
+  useEffect(() => {
+    if (native) return;
+    if (!googleReady || !googleClientId || !googleBtnRef.current || !window.google?.accounts?.id) return;
+    googleBtnRef.current.innerHTML = '';
+    const width = Math.min(360, Math.max(240, googleBtnRef.current.clientWidth || 320));
     try {
-      const payload = mode === 'register'
-        ? await api.register(name, email, password)
-        : await api.login(email, password);
-      setToken(payload.token);
-      onAuthenticated(payload.user);
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        type: 'standard', theme: 'outline', size: 'large', shape: 'pill',
+        text: mode === 'register' ? 'signup_with' : 'signin_with',
+        logo_alignment: 'left', width,
+      });
+    } catch { /* noop */ }
+  }, [googleReady, googleClientId, mode, native]);
+
+  async function handleNativeGoogle() {
+    if (!googleNativeReady || googleLoading || loading) return;
+    setGoogleLoading(true); setError(null);
+    try {
+      const res: any = await SocialLogin.login({
+        provider: 'google',
+        options: {},
+      });
+      const result = res?.result ?? res;
+      const rawToken = result?.idToken ?? result?.authentication?.idToken ?? result?.id_token ?? null;
+      const idToken = typeof rawToken === 'string' ? rawToken : (rawToken?.token ?? rawToken?.raw ?? null);
+      if (!idToken || typeof idToken !== 'string') {
+        const keys = result && typeof result === 'object' ? Object.keys(result).join(',') : String(result);
+        throw new Error(`Google sem idToken. Campos: ${keys}`);
+      }
+      const r = await api.googleLogin(idToken);
+      if (!r?.token) throw new Error('Resposta inválida do servidor ao entrar com Google.');
+      setToken(r.token);
+      onAuthenticated(r.user);
     } catch (err: any) {
-      setError(err?.message || 'Não foi possível entrar. Verifique sua conexão e tente novamente.');
-    } finally {
-      setLoading(false);
-    }
-  };
+      const rawMsg = err?.message || err?.errorMessage || (typeof err === 'string' ? err : '');
+      const msg = typeof rawMsg === 'string' && rawMsg ? rawMsg : JSON.stringify(err);
+      if (err?.code === 'USER_CANCELLED' || /cancel/i.test(String(msg))) {
+        // usuário cancelou
+      } else {
+        setError(String(msg || 'Não foi possível entrar com o Google.'));
+      }
+    } finally { setGoogleLoading(false); }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true); setError(null);
+    try {
+      const r = mode === 'register'
+        ? await api.register(name.trim(), email.trim(), password)
+        : await api.login(email.trim(), password);
+      setToken(r.token);
+      onAuthenticated(r.user);
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível continuar.');
+    } finally { setLoading(false); }
+  }
 
   return (
-    <div className="auth-page">
-      <div className="auth-page-bg">
-        <div className="auth-glow auth-glow-a" />
-        <div className="auth-glow auth-glow-b" />
+    <div className="auth-sky">
+      <div className="auth-sky-bg" aria-hidden="true">
+        <div className="sky-sun" />
+        {CLOUDS.map((c) => (
+          <CloudSvg key={c.cls} className={`sky-cloud ${c.cls}`} style={{ top: c.top, animationDelay: c.delay, animationDuration: c.dur, transform: `scale(${c.scale})` }} />
+        ))}
+        <div className="sky-star s1" /><div className="sky-star s2" /><div className="sky-star s3" />
       </div>
 
-      <div className="auth-brand-panel">
-        <div className="auth-brand">
-          <div className="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
-              <path d="M4 7h4l1.5-2h5L16 7h4v12H4V7z" stroke="white" strokeWidth="1.6" strokeLinejoin="round"/>
-              <circle cx="12" cy="13" r="3.2" stroke="white" strokeWidth="1.6"/>
-            </svg>
+      <div className="auth-sky-shell">
+        <div className="auth-sky-brand">
+          <div className="auth-logo-wrap">
+            <img src="/logo.svg" alt="Logo Fotos Salve" className="logo-mark" width={96} height={96} />
           </div>
-          <span className="brand-name">Fotos Salve</span>
+          <p className="auth-brand-kicker">Suas memórias, sempre com você</p>
+          <h1 className="auth-brand-title">Fotos <span>Salve</span></h1>
+          <p className="auth-brand-sub">Guarde fotos e vídeos na nuvem com segurança e acesse de qualquer lugar.</p>
         </div>
-        <h1 className="auth-hero-title">Suas memórias.<br /><span className="gradient-text">Sempre com você.</span></h1>
-        <p className="auth-hero-sub">Guarde fotos e vídeos com segurança, acesse de qualquer lugar e encontre tudo em segundos com uma experiência simples e bonita.</p>
-        <div className="auth-features">
-          <div className="auth-feature"><div className="auth-feature-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2h16v-2"/></svg></div><div><strong>Upload rápido</strong><span>Envie fotos e vídeos em poucos cliques.</span></div></div>
-          <div className="auth-feature"><div className="auth-feature-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg></div><div><strong>Organização automática</strong><span>Fotos e vídeos separados para você encontrar fácil.</span></div></div>
-          <div className="auth-feature"><div className="auth-feature-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 3 20 7v5c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4Z"/></svg></div><div><strong>Privado e seguro</strong><span>Somente você acessa o que enviou para sua conta.</span></div></div>
-        </div>
-      </div>
 
-      <div className="auth-form-panel">
-        <div className="auth-card">
-          <div className="auth-card-header">
-            <h2>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h2>
-            <p>{mode === 'login' ? 'Acesse sua galeria em segundos.' : 'Comece grátis e guarde suas memórias.'}</p>
+        <div className="auth-sky-card">
+          <div className="auth-card-top">
+            <h2>{mode === 'login' ? 'Bem-vindo de volta' : 'Criar sua conta'}</h2>
+            <p>{mode === 'login' ? 'Entre para ver suas fotos e vídeos.' : 'Leva menos de um minuto.'}</p>
           </div>
 
-          {googleClientId && (
-            <>
-              <div className="auth-google-wrap">
-                <div ref={googleBtnRef} className="auth-google-btn-host" aria-label="Continuar com Google" />
-                {!googleReady && (
-                  <button type="button" className="auth-google-fallback" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5c-.2 1.3-1 2.5-2.1 3.2v2.6h3.4c2-1.8 3-4.6 3-7.6Z"/><path fill="#34A853" d="M12 22c2.8 0 5.1-.9 6.8-2.5l-3.4-2.6c-.9.6-2.1 1-3.4 1-2.6 0-4.9-1.8-5.7-4.2H2.8v2.7A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.3 13.7A6 6 0 0 1 6 12c0-.6.1-1.2.3-1.7V7.6H2.8A10 10 0 0 0 2 12c0 1.6.4 3.1 1.1 4.4l3.2-2.7Z"/><path fill="#EA4335" d="M12 6c1.5 0 2.9.5 4 1.6l3-3A10 10 0 0 0 2.8 7.6l3.5 2.7C7.1 7.8 9.4 6 12 6Z"/></svg>
-                    {googleLoading ? 'Conectando...' : 'Carregando Google...'}
-                  </button>
-                )}
-                <p className="auth-google-note">Login rápido e seguro com sua conta Google.</p>
-              </div>
-              <div className="auth-divider"><span>ou use seu e-mail</span></div>
-            </>
-          )}
+          {error && <div className="auth-error">{error}</div>}
 
-          <form onSubmit={submit} className="auth-form">
+          <form className="auth-form" onSubmit={submit}>
             {mode === 'register' && (
               <label className="field">
                 <span>Nome</span>
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" autoComplete="name" required minLength={2} />
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" autoComplete="name" required />
               </label>
             )}
             <label className="field">
               <span>E-mail</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@exemplo.com" autoComplete="email" required />
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@email.com" autoComplete="email" required />
             </label>
             <label className="field">
               <span>Senha</span>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'register' ? 'Mínimo 6 caracteres' : 'Sua senha'} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} required minLength={6} />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 6 caracteres" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6} />
             </label>
 
-            {error && <div className="auth-error" role="alert">{error}</div>}
-
             <button type="submit" className="btn-primary auth-submit" disabled={loading || googleLoading}>
-              {(loading || googleLoading) ? <span className="spinner-sm" /> : null}
-              {googleLoading ? 'Conectando com Google...' : loading ? 'Aguarde...' : (mode === 'login' ? 'Entrar na conta' : 'Criar minha conta')}
+              {loading ? <span className="spinner" /> : null}
+              {mode === 'login' ? 'Entrar' : 'Criar conta'}
             </button>
           </form>
+
+          {googleClientId && (
+            <div className="auth-google-wrap">
+              <div className="auth-divider"><span>ou</span></div>
+              {native ? (
+                <button type="button" className="btn-google-native" onClick={handleNativeGoogle} disabled={!googleNativeReady || loading || googleLoading}>
+                  <span className="g-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.1-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.1-.1-2.3-.4-3.5z"/></svg>
+                  </span>
+                  {googleLoading ? <span className="spinner" /> : <span>{mode === 'register' ? 'Criar conta com Google' : 'Continuar com Google'}</span>}
+                </button>
+              ) : (
+                <>
+                  <div ref={googleBtnRef} className="auth-google-btn" />
+                  {!googleReady && <p className="auth-google-note">Carregando login com Google...</p>}
+                </>
+              )}
+            </div>
+          )}
 
           <div className="auth-switch">
             {mode === 'login' ? (
@@ -190,7 +244,7 @@ export function AuthPage({ onAuthenticated }: Props) {
             )}
           </div>
 
-          <p className="auth-demo-hint">Suas fotos e vídeos ficam salvos na sua conta e sincronizados automaticamente.</p>
+          <p className="auth-trust"><span className="trust-dot" /> Suas mídias ficam salvas na sua conta, com sincronização automática.</p>
         </div>
       </div>
     </div>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Fotos Salve">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c9cff"/>
+      <stop offset="100%" stop-color="#5b6ee8"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#dbe7ff" stop-opacity="0.95"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#24305a" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="32" fill="url(#bg)"/>
+  <circle cx="92" cy="36" r="10" fill="#ffd36f" opacity="0.95"/>
+  <g filter="url(#shadow)">
+    <path d="M34 78c-8.8 0-16-6.5-16-15 0-7.3 5.3-13.2 12.5-14.6C33 38.5 42 31 53 31c12.2 0 22.4 8.8 24.4 20.3C86.7 52.2 94 60 94 69.5 94 79.7 85.7 88 75.5 88H34z" fill="url(#cloud)"/>
+  </g>
+  <g transform="translate(42 52)">
+    <rect x="0" y="4" width="44" height="32" rx="8" fill="#5f7ff0"/>
+    <rect x="6" y="0" width="10" height="7" rx="2.5" fill="#5f7ff0"/>
+    <circle cx="22" cy="20" r="10" fill="#eef4ff"/>
+    <circle cx="22" cy="20" r="6.5" fill="#7ea0ff"/>
+    <circle cx="24.5" cy="17.5" r="2.2" fill="#ffffff" opacity="0.9"/>
+  </g>
+  <path d="M28 94h72" stroke="#ffffff" stroke-opacity="0.35" stroke-width="4" stroke-linecap="round"/>
+</svg>

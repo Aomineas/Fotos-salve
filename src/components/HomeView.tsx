@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useState } from 'react';
 import type { MediaItem } from '../types';
 import { api } from '../api';
 
@@ -9,8 +10,11 @@ interface Props {
   onDelete: (item: MediaItem) => void;
   onNavigatePhotos: () => void;
   onNavigateVideos: () => void;
-  onUpload: () => void;
-  search: string;
+  onUpload?: () => void;
+  onOpenUpload?: () => void;
+  onNavigateDevice?: () => void;
+  search?: string;
+  quota?: { limitBytes: number; usedBytes: number; remainingBytes: number; percent: number } | null;
 }
 
 function fmtBytes(bytes: number) {
@@ -76,8 +80,9 @@ function Skeleton() {
   );
 }
 
-export function HomeView({ items, loading, onOpen, onDelete, onNavigatePhotos, onNavigateVideos, onUpload, search }: Props) {
-  const q = search.trim().toLowerCase();
+export function HomeView({ items, loading, onOpen, onDelete, onNavigatePhotos, onNavigateVideos, onUpload, onOpenUpload, search = '' }: Props) {
+  const triggerUpload = onOpenUpload || onUpload || (() => {});
+  const q = (search || '').trim().toLowerCase();
   const filtered = q ? items.filter(i => i.fileName.toLowerCase().includes(q)) : items;
   const photos = filtered.filter(i => i.kind === 'photo').slice(0, 10);
   const videos = filtered.filter(i => i.kind === 'video').slice(0, 8);
@@ -97,7 +102,7 @@ export function HomeView({ items, loading, onOpen, onDelete, onNavigatePhotos, o
             </p>
           </div>
           <div className="filter-chips">
-            <button className="chip active" onClick={onUpload}>＋ Enviar</button>
+            <button className="chip active" onClick={triggerUpload}>＋ Enviar</button>
             <button className="chip" onClick={onNavigatePhotos}>Fotos</button>
             <button className="chip" onClick={onNavigateVideos}>Vídeos</button>
           </div>
@@ -115,7 +120,7 @@ export function HomeView({ items, loading, onOpen, onDelete, onNavigatePhotos, o
           <p>{search ? 'Tente buscar por outro nome de arquivo.' : 'Envie suas primeiras fotos e vídeos e eles aparecerão aqui, sincronizados na sua conta.'}</p>
           {!search && (
             <div className="empty-actions">
-              <button className="btn-primary" onClick={onUpload}>Fazer primeiro upload</button>
+              <button className="btn-primary" onClick={triggerUpload}>Fazer primeiro upload</button>
             </div>
           )}
         </div>

@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '../types';
 import { api } from '../api';
 
+interface Quota { limitBytes: number; usedBytes: number; remainingBytes: number; percent: number; }
 interface Props {
   cloudItems: MediaItem[];
   onUploadFiles: (files: File[], kindHint: 'photo' | 'video') => Promise<void>;
   onOpenCloud: (item: MediaItem) => void;
   onRefreshCloud: () => Promise<void>;
   search: string;
+  quota?: Quota | null;
 }
 
 type LocalEntry = { id: string; name: string; size: number; type: string; lastModified: number; kind: 'photo' | 'video'; };
@@ -29,7 +31,11 @@ function loadIndex(): LocalEntry[] {
 }
 function saveIndex(entries: LocalEntry[]) { try { localStorage.setItem(LS_KEY, JSON.stringify(entries.slice(0, 5000))); } catch {} }
 
-export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCloud, search }: Props) {
+export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCloud, search, quota }: Props) {
+  const limitBytes = quota?.limitBytes || (50 * 1024 * 1024 * 1024);
+  const usedBytes = quota?.usedBytes ?? cloudItems.reduce((a, i:any) => a + (Number(i.size)||0), 0);
+  const percent = Math.min(100, limitBytes > 0 ? (usedBytes / limitBytes) * 100 : 0);
+  const barColor = percent >= 90 ? '#ff6b6b' : percent >= 75 ? '#ffb86b' : '#5b86e5';
   const [entries, setEntries] = useState<LocalEntry[]>(() => loadIndex());
   const [sessionUrls, setSessionUrls] = useState<Record<string, string>>({});
   const [sessionFiles, setSessionFiles] = useState<Record<string, File>>({});
@@ -158,6 +164,22 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
             </button>
             <button className="btn-secondary" onClick={() => pickVidRef.current?.click()}>Selecionar vídeos</button>
           </div>
+        </div>
+
+        <div className="quota-card">
+          <div className="quota-head">
+            <div>
+              <span className="quota-title">Armazenamento na nuvem</span>
+              <span className="quota-sub">{fmtBytes(usedBytes)} de {fmtBytes(limitBytes)} usados (limite: 50 GB por conta)</span>
+            </div>
+            <span className={`quota-pill ${percent>=90?'danger':percent>=75?'warn':'ok'}`}>{percent.toFixed(1)}%</span>
+          </div>
+          <div className="quota-bar"><div className="quota-fill" style={{ width: `${Math.max(percent, usedBytes>0?1:0)}%`, background: barColor }} /></div>
+          <div className="quota-meta">
+            <span>Restam {fmtBytes(Math.max(0, limitBytes - usedBytes))}</span>
+            <span>Limite: 50 GB por conta</span>
+          </div>
+          {busy && <div className="quota-uploading"><span className="spin-dot" /> Enviando para a nuvem{busy === 'all' ? ' (vários arquivos)...' : '...'}</div>}
         </div>
 
         <div className="device-summary">
