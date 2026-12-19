@@ -1,6 +1,6 @@
 {
   "name": "fotos_salve",
-  "version": "1.0.0",
+  "version": "1.2.3",
   "description": "Aplicativo Fotos Salve - backup de fotos e videos com armazenamento Telegram",
   "private": true,
   "scripts": {
@@ -10,7 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "render-build": "npm install && npm run build",
+    "render-build": "npm install --include=dev && npm run build",
     "cap:sync": "npx cap sync android",
     "cap:open": "npx cap open android",
     "apk:debug": "cd android && gradlew.bat assembleDebug",
@@ -27,12 +27,14 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@capgo/capacitor-social-login": "^9.0.3",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
+    "pg": "^8.13.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "telegram": "^2.26.22"

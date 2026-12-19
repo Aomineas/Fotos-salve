@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, clearToken, getToken } from './api';
 import type { MediaItem, MediaKind, Stats, Toast, UploadState, User, View } from './types';
 import { AuthPage } from './components/AuthPage';
-import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
+import { BottomNav } from './components/BottomNav';
 import { ToastHost } from './components/ToastHost';
 import { HomeView } from './components/HomeView';
 import { PhotosView } from './components/PhotosView';
 import { VideosView } from './components/VideosView';
 import { LibraryView } from './components/LibraryView';
+import { DeviceView } from './components/DeviceView';
 import { SettingsView } from './components/SettingsView';
 import { UploadModal } from './components/UploadModal';
 import { MediaViewer } from './components/MediaViewer';
+import { UpdateBanner } from './components/UpdateBanner';
+import type { UpdateInfo } from './update';
 
 const emptyStats: Stats = { totalCount: 0, photosCount: 0, videosCount: 0, totalBytes: 0, photoBytes: 0, videoBytes: 0 };
 const emptyUpload: UploadState = { isUploading: false, progress: 0, error: null, currentFileName: '', currentIndex: 0, total: 0 };
@@ -20,15 +23,16 @@ const toast = (type: Toast['type'], message: string): Toast => ({ id: `${Date.no
 interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>; }
 
 export function App() {
-  const [booting, setBooting] = useState(true);
+  const [booting, setBooting] = useState(() => !!getToken());
   const [user, setUser] = useState<User | null>(null);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [stats, setStats] = useState<Stats>(emptyStats);
   const [storageReady, setStorageReady] = useState(true);
+  const [dbPersistent, setDbPersistent] = useState(true);
+  const [quota, setQuota] = useState<{ limitBytes:number; usedBytes:number; remainingBytes:number; percent:number } | null>(null);
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [view, setView] = useState<View>('home');
   const [search, setSearch] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadDefaultKind, setUploadDefaultKind] = useState<MediaKind>('photo');
   const [uploadState, setUploadState] = useState<UploadState>(emptyUpload);
@@ -36,11 +40,19 @@ export function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pullY, setPullY] = useState(0);
+  const [manualUpdate, setManualUpdate] = useState<UpdateInfo | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const pullingRef = useRef(false);
+  const pullModeRef = useRef<'down' | 'up' | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
 
   const notify = useCallback((type: Toast['type'], message: string) => {
     const t = toast(type, message);
     setToasts(p => [...p, t]);
-    window.setTimeout(() => setToasts(p => p.filter(x => x.id !== t.id)), 3800);
+    window.setTimeout(() => setToasts(p => p.filter(x => x && x.id !== t.id)), 3800);
   }, []);
 
   useEffect(() => {
@@ -78,10 +90,25 @@ export function App() {
     const silent = opts?.silent ?? false;
     if (!silent) setLoadingMedia(true);
     try {
-      const res = await api.listMedia();
-      setItems(res.items || []);
-      setStats(res.stats || emptyStats);
-      setStorageReady((res as any).storageReady !== false);
+      const [mediaRes, statsRes] = await Promise.all([
+        api.listMedia(),
+        api.stats().catch(() => null as any),
+      ]);
+      const safeItems = Array.isArray(mediaRes?.items) ? mediaRes.items.filter((x: any) => x && x.id) : [];
+      setItems(safeItems as any);
+      const st = (statsRes as any)?.stats || (statsRes as any) || (mediaRes as any).stats || emptyStats;
+      setStats(st);
+      const ready = (statsRes as any)?.storageReady ?? (mediaRes as any)?.storageReady;
+      if (ready !== undefined) setStorageReady(!!ready);
+      const persistent = (statsRes as any)?.persistent;
+      if (persistent !== undefined) setDbPersistent(!!persistent);
+      const q = (statsRes as any)?.quota;
+      if (q) setQuota(q);
+      else {
+        const used = Number(st?.totalBytes || 0);
+        const limit = 50 * 1024 * 1024 * 1024;
+        setQuota({ limitBytes: limit, usedBytes: used, remainingBytes: Math.max(0, limit - used), percent: Math.min(100, (used / limit) * 100) });
+      }
       return true;
     } catch (err: any) {
       if (err?.status === 401) {
@@ -97,6 +124,59 @@ export function App() {
   }, [notify]);
 
   const loadMedia = useCallback(async () => { await refreshMedia(); }, [refreshMedia]);
+
+  const handleRefresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refreshMedia({ silent: true });
+      notify('success', 'Biblioteca atualizada.');
+    } finally {
+      setRefreshing(false);
+      setPullY(0);
+      pullingRef.current = false;
+    }
+  }, [refreshMedia, refreshing, notify]);
+
+  const onTouchStartMain = (e: any) => {
+    if (refreshing) return;
+    const t = e.touches?.[0];
+    if (!t) return;
+    touchStartYRef.current = t.clientY;
+    touchStartXRef.current = t.clientX;
+    pullingRef.current = true;
+    pullModeRef.current = null;
+  };
+  const onTouchMoveMain = (e: any) => {
+    if (!pullingRef.current || touchStartYRef.current == null || touchStartXRef.current == null) return;
+    const t = e.touches?.[0];
+    if (!t) return;
+    const el = mainRef.current;
+    const scrollTop = el?.scrollTop ?? window.scrollY ?? 0;
+    const maxScroll = el ? (el.scrollHeight - el.clientHeight) : Math.max(0, (document.documentElement.scrollHeight - window.innerHeight - window.scrollY));
+    const atTop = scrollTop <= 4;
+    const atBottom = maxScroll <= 8 || (el ? el.scrollHeight <= el.clientHeight + 8 : false);
+    const dy = t.clientY - touchStartYRef.current; // negativo = dedo subiu
+    const dx = Math.abs(t.clientX - touchStartXRef.current);
+    if (dx > 50) { if (pullY !== 0) setPullY(0); return; }
+    // Apenas puxar pra cima para atualizar
+    if (dy < -10 && (atTop || atBottom)) {
+      pullModeRef.current = 'up';
+      setPullY(Math.min(96, (-dy) * 0.45));
+      return;
+    }
+    if (pullY !== 0) setPullY(0);
+  };
+  const onTouchEndMain = async () => {
+    if (!pullingRef.current) return;
+    const shouldRefresh = pullY >= 62 && pullModeRef.current === 'up';
+    pullingRef.current = false;
+    touchStartYRef.current = null;
+    touchStartXRef.current = null;
+    pullModeRef.current = null;
+    if (shouldRefresh) await handleRefresh();
+    else setPullY(0);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -118,7 +198,7 @@ export function App() {
   const handleLogout = () => {
     clearToken();
     setUser(null); setItems([]); setStats(emptyStats);
-    setViewerItem(null); setUploadOpen(false); setSidebarOpen(false); setSearch(''); setView('home');
+    setViewerItem(null); setUploadOpen(false); setSearch(''); setView('home');
     notify('info', 'Você saiu da conta.');
   };
 
@@ -151,8 +231,9 @@ export function App() {
       const ok = await refreshMedia({ silent: true });
       if (!ok) {
         setItems(prev => {
-          const seen = new Set(prev.map(p => p.id));
-          return [...uploaded.filter(u => !seen.has(u.id)), ...prev].sort((a, b) => +new Date(b.dateUploaded) - +new Date(a.dateUploaded));
+          const safePrev = (prev || []).filter((p: any) => p && p.id);
+          const seen = new Set(safePrev.map((p: any) => p.id));
+          return [...(uploaded || []).filter((u: any) => u && u.id && !seen.has(u.id)), ...safePrev].sort((a: any, b: any) => +new Date((b as any).createdAt || (b as any).dateUploaded || 0) - +new Date((a as any).createdAt || (a as any).dateUploaded || 0));
         });
       }
     }
@@ -166,7 +247,7 @@ export function App() {
     if (!confirm(`Apagar "${item.fileName}"? Essa ação não pode ser desfeita.`)) return;
     try {
       await api.deleteMedia(item.id);
-      setItems(prev => prev.filter(i => i.id !== item.id));
+      setItems(prev => prev.filter(i => i && i.id !== item.id));
       setStats(prev => {
         const isPhoto = item.kind === 'photo';
         const bytes = item.size || 0;
@@ -185,8 +266,9 @@ export function App() {
   };
 
   const viewerList = useMemo(() => {
+    const safe = (items || []).filter((i: any) => i && i.id);
     const q = search.trim().toLowerCase();
-    const filtered = q ? items.filter(i => i.fileName.toLowerCase().includes(q)) : items;
+    const filtered = q ? safe.filter(i => (i.fileName || '').toLowerCase().includes(q)) : safe;
     if (view === 'photos') return filtered.filter(i => i.kind === 'photo');
     if (view === 'videos') return filtered.filter(i => i.kind === 'video');
     return filtered;
@@ -195,7 +277,7 @@ export function App() {
   const openViewer = (item: MediaItem) => setViewerItem(item);
   const navViewer = (dir: -1 | 1) => {
     if (!viewerItem) return;
-    const idx = viewerList.findIndex(i => i.id === viewerItem.id);
+    const idx = viewerList.findIndex(i => i && i.id === viewerItem.id);
     if (idx < 0) return;
     const next = viewerList[idx + dir];
     if (next) setViewerItem(next);
@@ -232,37 +314,50 @@ export function App() {
     if (view === 'photos') return <PhotosView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('photo')} search={search} />;
     if (view === 'videos') return <VideosView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('video')} search={search} />;
     if (view === 'library') return <LibraryView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('photo')} search={search} />;
-    if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} />;
+        if (view === 'device') return <DeviceView cloudItems={items} onUploadFiles={async (files, kind) => { await handleUpload(files, kind); }} onOpenCloud={openViewer} onRefreshCloud={async () => { await refreshMedia({ silent: true }); }} search={search} quota={quota} />;
+    if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} onUpdateFound={(info) => setManualUpdate(info)} />;
     return <HomeView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onNavigatePhotos={() => setView('photos')} onNavigateVideos={() => setView('videos')} onUpload={() => openUpload('photo')} search={search} />;
   })();
 
   return (
-    <div className={`shell ${sidebarOpen ? 'sidebar-open' : ''}`}>
+    <div className="shell">
       <Topbar
         user={user}
         view={view}
         search={search}
         onSearch={setSearch}
-        onToggleSidebar={() => setSidebarOpen(v => !v)}
-        onNavigate={(v) => { setView(v); setSidebarOpen(false); }}
-        onOpenUpload={() => openUpload(view === 'videos' ? 'video' : 'photo')}
-        onLogout={handleLogout}
-        canInstall={!isStandalone}
-        onInstall={handleInstallApp}
+        onNavigate={(v) => setView(v)}
+        onRefresh={() => void handleRefresh()}
+        refreshing={refreshing}
       />
-      <Sidebar
-        view={view}
-        onNavigate={(v) => { setView(v); setSidebarOpen(false); }}
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        user={user}
-        stats={stats}
-        canInstall={!isStandalone}
-        onInstall={handleInstallApp}
-      />
-      <main className="main">
+
+      <main
+        className="main"
+        ref={mainRef}
+        onTouchStart={onTouchStartMain}
+        onTouchMove={onTouchMoveMain}
+        onTouchEnd={onTouchEndMain}
+        onTouchCancel={() => { pullingRef.current = false; setPullY(0); }}
+      >
+        {!dbPersistent && (
+          <div style={{margin:'10px 12px 0', padding:'10px 12px', borderRadius:10, background:'#3a1216', color:'#ffd7d7', border:'1px solid #a33', fontSize:13, lineHeight:1.35}}>
+            ⚠️ Atenção: o servidor está sem banco persistente (DATABASE_URL). As fotos podem sumir em reinícios/deploys. Configure o DATABASE_URL no Render e faça redeploy.
+          </div>
+        )}
+        <div className={`pull-refresh ${pullY > 0 || refreshing ? 'visible' : ''}`} style={{ height: `${refreshing ? 56 : pullY}px` }} aria-hidden={!refreshing && pullY <= 0}>
+          <div className={`pull-refresh-inner ${pullY >= 62 ? 'ready' : ''} ${refreshing ? 'loading' : ''}`}>
+            <span className="pull-refresh-spinner" />
+            <span className="pull-refresh-text">{refreshing ? 'Atualizando...' : (pullY >= 62 ? 'Solte para atualizar' : 'Puxe para cima para atualizar')}</span>
+          </div>
+        </div>
         {content}
       </main>
+
+      <BottomNav
+        view={view}
+        onNavigate={(v) => { setView(v); }}
+        onOpenUpload={() => openUpload(view === 'videos' ? 'video' : 'photo')}
+      />
 
       <UploadModal
         isOpen={uploadOpen}
@@ -283,6 +378,7 @@ export function App() {
         />
       )}
 
+      <UpdateBanner manualInfo={manualUpdate} onManualHandled={() => setManualUpdate(null)} />
       <ToastHost toasts={toasts} />
     </div>
   );

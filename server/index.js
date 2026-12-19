@@ -6,23 +6,144 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { authRequired, hashPassword, publicUser, signToken, verifyPassword } from './auth.js';
-import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, insertMedia, listMedia, nowISO, uid } from './db.js';
+import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, getUserByGoogleId, insertMedia, listMedia, nowISO, uid, updateUser, isUsingPostgres, initDb } from './db.js';
 import { deleteTelegramMessage, fetchTelegramFileStream, getStorageStatus, isStorageReady, sendCode, confirmCode, confirmPassword, sendMedia, logoutStorage } from './telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 const PORT = Number(process.env.PORT || 8787);
 const ADMIN_KEY = process.env.ADMIN_KEY || process.env.ADMIN_SETUP_KEY || '';
+const USER_QUOTA_BYTES = Number(process.env.USER_QUOTA_BYTES || (50 * 1024 * 1024 * 1024)); // 50 GB por usuário
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 1024 * 1024 * 2000 } });
 
-app.use(cors());
+async function getUserUsedBytes(userId) {
+  try {
+    const st = await getStats(userId);
+    return Number(st?.totalBytes || 0);
+  } catch { return 0; }
+}
+
+const ALLOW_ORIGINS = String(process.env.ALLOW_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const corsOptions = {
+  origin(origin, cb) {
+    if (!origin) return cb(null, true); // mobile apps / curl / same-origin
+    if (!ALLOW_ORIGINS.length) return cb(null, true); // default: allow (compat)
+    if (ALLOW_ORIGINS.includes(origin)) return cb(null, true);
+    return cb(null, false);
+  },
+  methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
+  allowedHeaders: ['Content-Type','Authorization','x-admin-key','x-setup-key','bypass-tunnel-reminder'],
+};
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString() }));
+// Basic in-memory rate limit (per IP + route bucket)
+function createRateLimiter({ windowMs, max }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const ip = (req.ip || req.socket?.remoteAddress || 'unknown').toString();
+    const key = ip + '|' + (req.baseUrl || '') + '|' + (req.path || '');
+    let rec = hits.get(key);
+    if (!rec || (now - rec.start) > windowMs) { rec = { start: now, count: 0 }; hits.set(key, rec); }
+    rec.count += 1;
+    if (rec.count > max) {
+      const retry = Math.max(1, Math.ceil((rec.start + windowMs - now) / 1000));
+      res.set('Retry-After', String(retry));
+      return res.status(429).json({ error: 'Muitas tentativas. Aguarde um pouco e tente novamente.' });
+    }
+    // lazy cleanup occasionally
+    if (hits.size > 5000) {
+      for (const [k, v] of hits) { if ((now - v.start) > windowMs) hits.delete(k); }
+    }
+    next();
+  };
+}
+const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 40 });
+const actionLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
+
+app.get('/api/health', (_req, res) => {
+  const dbMode = isUsingPostgres() ? 'postgres' : 'json-local';
+  const persistent = dbMode === 'postgres';
+  res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString(), dbMode, persistent, ...(persistent ? {} : { warning: 'Armazenamento NÃO persistente (json-local). Defina DATABASE_URL para não perder dados.' }) });
+});
+
+const APP_VERSION = String(process.env.APP_VERSION || '1.2.3');
+const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 6);
+const APP_APK_URL = String(process.env.APP_APK_URL || '').trim(); // optional absolute override
+
+app.get('/api/public-config', (_req, res) => {
+  const ids = googleClientIds();
+  res.json({
+    googleClientId: ids[0] || '',
+    googleEnabled: ids.length > 0,
+  });
+});
+
+app.get('/download', (req, res) => {
+  const base = APP_APK_URL || `${req.protocol}://${req.get('host')}`;
+  const apkUrl = APP_APK_URL || `${base}/downloads/Fotos-Salve.apk`;
+  return res.redirect(302, apkUrl);
+});
+
+app.get('/api/app-version', (req, res) => {
+  const base = APP_APK_URL || `${req.protocol}://${req.get('host')}`;
+  const apkUrl = APP_APK_URL || `${base}/downloads/Fotos-Salve.apk`;
+  res.json({
+    version: APP_VERSION,
+    versionCode: APP_VERSION_CODE,
+    apkUrl,
+    notes: 'Correção: login com Google mais confiável + opção de verificar atualização na tela de login.',
+    required: false,
+    minSupportedCode: 1,
+  });
+});
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const safeName = (name) => String(name || 'arquivo').replace(/[^\w.\-()\s]/g, '_').slice(0, 120) || 'arquivo';
 const kindFromMime = (m) => (m || '').startsWith('video/') ? 'video' : 'photo';
+
+const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+function googleClientIds() {
+  return GOOGLE_CLIENT_ID.split(',').map(s => s.trim()).filter(Boolean);
+}
+async function verifyGoogleCredential(credential) {
+  const ids = googleClientIds();
+  if (!ids.length) {
+    const err = new Error('Login com Google não está configurado no servidor.');
+    err.status = 503;
+    throw err;
+  }
+  const resp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(String(credential || ''))}`);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const err = new Error('Token do Google inválido ou expirado.');
+    err.status = 401;
+    throw err;
+  }
+  const aud = String(data.aud || '');
+  if (!ids.includes(aud)) {
+    const err = new Error('Token do Google não pertence a este app.');
+    err.status = 401;
+    throw err;
+  }
+  const email = String(data.email || '').trim().toLowerCase();
+  const emailVerified = String(data.email_verified) === 'true' || data.email_verified === true;
+  if (!email || !emailVerified) {
+    const err = new Error('E-mail do Google não verificado.');
+    err.status = 401;
+    throw err;
+  }
+  return {
+    googleId: String(data.sub || ''),
+    email,
+    name: String(data.name || email.split('@')[0] || 'Usuário').trim().slice(0, 80),
+    picture: String(data.picture || '').trim() || null,
+  };
+}
 
 function requireAdmin(req, res, next) {
   const key = req.headers['x-admin-key'] || req.query.key || '';
@@ -34,24 +155,57 @@ function requireAdmin(req, res, next) {
 }
 
 // ---------- Auth ----------
-app.post('/api/auth/register', asyncHandler(async (req, res) => {
+app.post('/api/auth/register', authLimiter, asyncHandler(async (req, res) => {
   const { name, email, password } = req.body || {};
   if (!name || String(name).trim().length < 2) return res.status(400).json({ error: 'Informe seu nome.' });
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) return res.status(400).json({ error: 'E-mail inválido.' });
   if (!password || String(password).length < 6) return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
-  if (getUserByEmail(email)) return res.status(409).json({ error: 'Este e-mail já está cadastrado.' });
-  const user = createUser({ name: String(name), email: String(email), passwordHash: hashPassword(String(password)) });
+  if (await getUserByEmail(String(email).trim().toLowerCase())) return res.status(409).json({ error: 'Este e-mail já está cadastrado.' });
+  const user = await createUser({ name: String(name), email: String(email), passwordHash: hashPassword(String(password)) });
   const token = signToken(user);
   res.status(201).json({ token, user: publicUser(user) });
 }));
 
-app.post('/api/auth/login', asyncHandler(async (req, res) => {
+app.post('/api/auth/login', authLimiter, asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
-  const user = getUserByEmail(String(email || ''));
-  if (!user || !verifyPassword(String(password || ''), user.passwordHash)) {
+  const user = await getUserByEmail(String(email || '').trim().toLowerCase());
+  if (!user || !user.passwordHash) {
+    return res.status(401).json({ error: user ? 'Esta conta usa login com Google. Clique em "Continuar com Google".' : 'E-mail ou senha incorretos.' });
+  }
+  if (!verifyPassword(String(password || ''), user.passwordHash)) {
     return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
   }
   res.json({ token: signToken(user), user: publicUser(user) });
+}));
+
+app.post('/api/auth/google', authLimiter, asyncHandler(async (req, res) => {
+  const { credential } = req.body || {};
+  if (!credential) return res.status(400).json({ error: 'Credencial do Google ausente.' });
+  const g = await verifyGoogleCredential(credential);
+
+  let user = await getUserByGoogleId(g.googleId);
+  if (!user) {
+    const byEmail = await getUserByEmail(g.email);
+    if (byEmail) {
+      user = await updateUser(byEmail.id, { googleId: g.googleId, picture: byEmail.picture || g.picture || null, name: byEmail.name || g.name });
+    } else {
+      user = await createUser({
+        name: g.name,
+        email: g.email,
+        passwordHash: null,
+        googleId: g.googleId,
+        picture: g.picture,
+      });
+    }
+  } else {
+    const patch = {};
+    if (g.picture && g.picture !== user.picture) patch.picture = g.picture;
+    if (!user.name && g.name) patch.name = g.name;
+    if (Object.keys(patch).length) user = await updateUser(user.id, patch);
+  }
+
+  const token = signToken(user);
+  res.json({ token, user: publicUser(user) });
 }));
 
 app.get('/api/auth/me', authRequired, asyncHandler(async (req, res) => {
@@ -60,10 +214,25 @@ app.get('/api/auth/me', authRequired, asyncHandler(async (req, res) => {
 }));
 
 app.patch('/api/auth/profile', authRequired, asyncHandler(async (req, res) => {
-  const name = String(req.body?.name || '').trim();
-  if (!name) return res.status(400).json({ error: 'Nome inválido.' });
-  if (name.length > 60) return res.status(400).json({ error: 'Nome muito longo (máx. 60).' });
-  const updated = updateUser(req.user.id, { name });
+  const body = req.body || {};
+  const patch = {};
+
+  if (body.name !== undefined) {
+    const name = String(body.name || '').trim();
+    if (!name) return res.status(400).json({ error: 'Nome inválido.' });
+    if (name.length > 60) return res.status(400).json({ error: 'Nome muito longo (máx. 60).' });
+    patch.name = name;
+  }
+
+  if (body.picture !== undefined) {
+    const pic = body.picture === null || body.picture === '' ? null : String(body.picture);
+    if (pic && !pic.startsWith('data:image/')) return res.status(400).json({ error: 'Formato de foto inválido.' });
+    if (pic && pic.length > 2_800_000) return res.status(400).json({ error: 'Foto muito grande (máx. 2MB).' });
+    patch.picture = pic;
+  }
+
+  if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nada para atualizar.' });
+  const updated = await updateUser(req.user.id, patch);
   if (!updated) return res.status(404).json({ error: 'Usuário não encontrado.' });
   res.json({ user: publicUser(updated) });
 }));
@@ -108,18 +277,37 @@ app.post('/api/admin/telegram/logout', requireAdmin, asyncHandler(async (_req, r
 // ---------- Media ----------
 app.get('/api/stats', authRequired, asyncHandler(async (req, res) => {
   const ready = await isStorageReady().catch(() => false);
-  res.json({ ...getStats(req.user.id), storageReady: ready });
+  const stats = await getStats(req.user.id);
+  const usedBytes = Number(stats?.totalBytes || 0);
+  const dbMode = isUsingPostgres() ? 'postgres' : 'json-local';
+  res.json({
+    ...stats,
+    storageReady: ready,
+    dbMode,
+    persistent: dbMode === 'postgres',
+    quota: {
+      limitBytes: USER_QUOTA_BYTES,
+      usedBytes,
+      remainingBytes: Math.max(0, USER_QUOTA_BYTES - usedBytes),
+      percent: USER_QUOTA_BYTES > 0 ? Math.min(100, (usedBytes / USER_QUOTA_BYTES) * 100) : 0,
+    }
+  });
 }));
 
 app.get('/api/media', authRequired, asyncHandler(async (req, res) => {
-  const items = listMedia(req.user.id);
+  const items = await listMedia(req.user.id);
   const kind = String(req.query.kind || '');
   res.json({ items: kind ? items.filter(i => i.kind === kind) : items });
 }));
 
-app.post('/api/media/upload', authRequired, upload.single('file'), asyncHandler(async (req, res) => {
+app.post('/api/media/upload', actionLimiter, authRequired, upload.single('file'), asyncHandler(async (req, res) => {
   if (!(await isStorageReady())) return res.status(503).json({ error: 'Armazenamento temporariamente indisponível. Tente novamente em instantes.' });
   if (!req.file) return res.status(400).json({ error: 'Nenhum arquivo enviado.' });
+  const used = await getUserUsedBytes(req.user.id);
+  if (used + Number(req.file.size || 0) > USER_QUOTA_BYTES) {
+    const remaining = Math.max(0, USER_QUOTA_BYTES - used);
+    return res.status(413).json({ error: `Limite de 50 GB atingido. Espaço restante: ${(remaining/1024/1024/1024).toFixed(2)} GB.`, quota: { limitBytes: USER_QUOTA_BYTES, usedBytes: used, remainingBytes: remaining } });
+  }
   const kind = kindFromMime(req.file.mimetype);
   const name = safeName(req.file.originalname);
   const tg = await sendMedia({ fileBuffer: req.file.buffer, fileName: name, mimeType: req.file.mimetype, caption: name });
@@ -133,15 +321,50 @@ app.post('/api/media/upload', authRequired, upload.single('file'), asyncHandler(
     createdAt: nowISO(),
     storage: { provider: 'cloud', messageId: tg.messageId, fileId: tg.fileId, fileUniqueId: tg.fileUniqueId || null, accessHash: tg.accessHash || null, fileReference: tg.fileReference || null, dcId: tg.dcId || null },
   };
-  insertMedia(item);
+  await insertMedia(item);
   res.status(201).json({ item });
 }));
+
+// Small in-memory media cache (speeds up range requests / reopens; avoids re-downloading from Telegram)
+const MEDIA_CACHE_MAX_BYTES = 120 * 1024 * 1024; // 120MB total
+const MEDIA_CACHE_MAX_ITEM = 40 * 1024 * 1024;  // cache single items up to 40MB
+let _cacheBytes = 0;
+const _mediaCache = new Map(); // key -> { buffer, mimeType, fileName, size, ts }
+function cacheGet(key) {
+  const v = _mediaCache.get(key);
+  if (!v) return null;
+  v.ts = Date.now();
+  return v;
+}
+function cacheSet(key, val) {
+  if (!val?.buffer) return;
+  const size = val.buffer.length || 0;
+  if (size <= 0 || size > MEDIA_CACHE_MAX_ITEM) return;
+  if (_mediaCache.has(key)) { const old = _mediaCache.get(key); _cacheBytes -= old?.buffer?.length || 0; _mediaCache.delete(key); }
+  while (_cacheBytes + size > MEDIA_CACHE_MAX_BYTES && _mediaCache.size) {
+    // evict oldest
+    let oldestK = null, oldestT = Infinity;
+    for (const [k, v] of _mediaCache) { if (v.ts < oldestT) { oldestT = v.ts; oldestK = k; } }
+    if (!oldestK) break;
+    const o = _mediaCache.get(oldestK); _cacheBytes -= o?.buffer?.length || 0; _mediaCache.delete(oldestK);
+  }
+  _mediaCache.set(key, { ...val, ts: Date.now() }); _cacheBytes += size;
+}
+async function fetchMediaCached(item) {
+  const key = String(item?.storage?.messageId || item?.id || '');
+  const hit = key ? cacheGet(key) : null;
+  if (hit) return { buffer: hit.buffer, mimeType: hit.mimeType, fileName: hit.fileName, size: hit.size, cached: true };
+  const out = await fetchTelegramFileStream(item);
+  if (key && out?.buffer) cacheSet(key, out);
+  return out;
+}
 
 function sendBufferWithRange(req, res, buffer, { mimeType, name, inline }) {
   const total = buffer.length;
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Type', mimeType || 'application/octet-stream');
-  res.setHeader('Cache-Control', 'private, max-age=3600');
+  // Immutable content (id-scoped) -> aggressive caching for fast reopen/seek
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${encodeURIComponent(name || 'arquivo')}"`);
   const range = req.headers.range;
   if (range) {
@@ -168,24 +391,24 @@ function sendBufferWithRange(req, res, buffer, { mimeType, name, inline }) {
 }
 
 app.get('/api/media/:id/file', authRequired, asyncHandler(async (req, res) => {
-  const item = getMediaById(req.user.id, req.params.id);
+  const item = await getMediaById(req.user.id, req.params.id);
   if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
-  const { buffer, mimeType } = await fetchTelegramFileStream(item);
+  const { buffer, mimeType } = await fetchMediaCached(item);
   sendBufferWithRange(req, res, buffer, { mimeType: mimeType || item.mimeType, name: item.name, inline: true });
 }));
 
 app.get('/api/media/:id/download', authRequired, asyncHandler(async (req, res) => {
-  const item = getMediaById(req.user.id, req.params.id);
+  const item = await getMediaById(req.user.id, req.params.id);
   if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
-  const { buffer, mimeType } = await fetchTelegramFileStream(item);
+  const { buffer, mimeType } = await fetchMediaCached(item);
   sendBufferWithRange(req, res, buffer, { mimeType: mimeType || item.mimeType, name: item.name, inline: false });
 }));
 
 app.delete('/api/media/:id', authRequired, asyncHandler(async (req, res) => {
-  const item = getMediaById(req.user.id, req.params.id);
+  const item = await getMediaById(req.user.id, req.params.id);
   if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
   try { if (item.storage?.messageId) await deleteTelegramMessage(item.storage.messageId); } catch { /* ignore */ }
-  deleteMedia(req.user.id, req.params.id);
+  await deleteMedia(req.user.id, req.params.id);
   res.json({ ok: true });
 }));
 
@@ -253,6 +476,24 @@ app.get('/admin/setup', (_req, res) => {
   async function confirmPassword(){ try{ log('Confirmando 2FA...'); const r = await api('/api/admin/telegram/confirm-password', {password: $('password').value}); log(r.message || JSON.stringify(r), r.status==='ok'?'ok':''); if(r.status==='ok') refreshStatus(); }catch(e){ log(e.message,'bad'); } }
   refreshStatus();
 </script></body></html>`);
+});
+
+// ---------- APK download (update) ----------
+function findApkPath() {
+  const candidates = [
+    path.join(__dirname, '..', 'public', 'downloads', 'Fotos-Salve.apk'),
+    path.join(__dirname, '..', 'dist', 'downloads', 'Fotos-Salve.apk'),
+    path.join(__dirname, '..', 'Fotos-Salve.apk'),
+  ];
+  for (const p of candidates) { try { if (fs.existsSync(p)) return p; } catch {} }
+  return null;
+}
+app.get('/downloads/Fotos-Salve.apk', (_req, res) => {
+  const p = findApkPath();
+  if (!p) return res.status(404).json({ error: 'APK não encontrado no servidor.' });
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', 'attachment; filename="Fotos-Salve.apk"');
+  return res.sendFile(p);
 });
 
 // ---------- Static frontend ----------
@@ -382,12 +623,28 @@ app.use((err, _req, res, _next) => {
 process.on('uncaughtException', (err) => console.error('[uncaughtException]', err));
 process.on('unhandledRejection', (reason) => console.error('[unhandledRejection]', reason));
 
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Fotos Salve API rodando em http://localhost:${PORT}`);
-  console.log(`Setup interno: http://localhost:${PORT}/admin/setup`);
-});
-server.on('error', (err) => {
-  console.error('[server error]', err);
-  process.exit(1);
-});
+async function start() {
+  try {
+    const db = await initDb();
+    console.log(`[db] Modo: ${db.mode === 'postgres' ? 'PostgreSQL (persistente) ✅' : 'JSON local ⚠️ (dados podem ser perdidos em restart/deploy). Defina DATABASE_URL para persistir.'}`);
+  } catch (err) {
+    console.error('[db] Falha ao inicializar banco:', err?.message || err);
+    if (String(process.env.DATABASE_URL || '').trim()) {
+      console.error('[db] DATABASE_URL está definida, mas a conexão/migração falhou. Corrija a URL/SSL antes de usar em produção.');
+      process.exit(1);
+    }
+    console.warn('[db] Seguindo com JSON local (não recomendado para produção).');
+  }
+
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Fotos Salve API rodando em http://localhost:${PORT}`);
+    console.log(`Setup interno: http://localhost:${PORT}/admin/setup`);
+  });
+  server.on('error', (err) => {
+    console.error('[server error]', err);
+    process.exit(1);
+  });
+}
+
+start();
 
