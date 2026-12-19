@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useState } from 'react';
 import type { MediaItem } from '../types';
 import { api } from '../api';
 

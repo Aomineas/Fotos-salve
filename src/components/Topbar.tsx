@@ -11,8 +11,9 @@ interface Props {
   refreshing?: boolean;
 }
 
-export function Topbar({ search, onSearch, onNavigate, onRefresh, refreshing, view }: Props) {
+export function Topbar({ user, search, onSearch, onNavigate, onRefresh, refreshing, view }: Props) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const initial = (user?.name || user?.email || 'U').trim().charAt(0).toUpperCase();
 
   return (
     <header className="topbar">
@@ -57,6 +58,16 @@ export function Topbar({ search, onSearch, onNavigate, onRefresh, refreshing, vi
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
             <polyline points="21 3 21 9 15 9"/>
           </svg>
+        </button>
+
+        <button className={`topbar-profile-btn ${view === 'settings' ? 'active' : ''}`} onClick={() => onNavigate('settings')} aria-label="Abrir perfil" title={user?.name || 'Perfil'}>
+          <span className="topbar-profile-ring">
+            {user?.picture ? <img src={user.picture} alt="" className="topbar-profile-avatar" /> : <span className="topbar-profile-fallback">{initial}</span>}
+          </span>
+          <span className="topbar-profile-meta">
+            <span className="topbar-profile-name">{(user?.name || 'Meu perfil').split(' ')[0]}</span>
+            <span className="topbar-profile-sub">Ver perfil</span>
+          </span>
         </button>
       </div>
     </header>

@@ -18,172 +18,154 @@ const LS_KEY = 'device-media-index-v1';
 function uid() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function fmtBytes(bytes: number) { if (!bytes) return '0 B'; const k=1024,s=['B','KB','MB','GB','TB']; const i=Math.floor(Math.log(bytes)/Math.log(k)); return `${(bytes/Math.pow(k,i)).toFixed(i?1:0)} ${s[i]}`; }
 function fmtDate(ts: number) { try { return new Date(ts).toLocaleDateString('pt-BR'); } catch { return ''; } }
-function kindOf(file: File): 'photo'|'video' { return (file.type || '').startsWith('video/') ? 'video' : 'photo'; }
-function signature(name: string, size: number) { return `${name.trim().toLowerCase()}__${size}`; }
-
-function loadIndex(): LocalEntry[] {
-  try { const raw = localStorage.getItem(LS_KEY); if (!raw) return []; const arr = JSON.parse(raw); return Array.isArray(arr) ? arr : []; } catch { return []; }
-}
-function saveIndex(entries: LocalEntry[]) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(entries.slice(0, 3000))); } catch {}
-}
+function kindOf(file: File): 'photo'|'video' { return (file.type || '').toLowerCase().startsWith('video/') ? 'video' : 'photo'; }
+function signature(name: string, size: number) { return `${name.trim().toLowerCase()}|${size}`; }
+function loadIndex(): LocalEntry[] { try { const raw = localStorage.getItem(LS_KEY); if (!raw) return []; const p = JSON.parse(raw); return Array.isArray(p) ? p : []; } catch { return []; } }
+function saveIndex(items: LocalEntry[]) { try { localStorage.setItem(LS_KEY, JSON.stringify(items.slice(0, 5000))); } catch {} }
 
 export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCloud, search, quota }: Props) {
   const [local, setLocal] = useState<LocalEntry[]>(() => loadIndex());
   const [busy, setBusy] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all'|'cloud'|'pending'|'photo'|'video'>('all');
   const [note, setNote] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all'|'pending'|'cloud'|'photo'|'video'>('all');
-  const photoInputRef = useRef<HTMLInputElement>(null);
-  const videoInputRef = useRef<HTMLInputElement>(null);
-  const scanInputRef = useRef<HTMLInputElement>(null);
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const photoRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
+  const pendingFilesRef = useRef<File[]>([]);
 
-  const safeCloud = useMemo(() => (cloudItems || []).filter((i): i is MediaItem => !!i && !!(i as any).id && !!(i as any).fileName), [cloudItems]);
-  const cloudSigs = useMemo(() => {
+  useEffect(() => { saveIndex(local); }, [local]);
+
+  const cloudSet = useMemo(() => {
     const s = new Set<string>();
-    for (const it of safeCloud) s.add(signature(it.fileName, it.size || 0));
+    for (const it of cloudItems) s.add(signature(it.fileName, it.size));
     return s;
-  }, [safeCloud]);
-
-  useEffect(() => {
-    setLocal(prev => {
-      const next = prev.map(e => ({ ...e, inCloud: cloudSigs.has(signature(e.name, e.size)) }));
-      const changed = next.length !== prev.length || next.some((n,i)=>n.inCloud!==prev[i].inCloud);
-      if (changed) { saveIndex(next); return next; }
-      return prev;
-    });
-  }, [cloudSigs]);
+  }, [cloudItems]);
 
   const merged = useMemo(() => {
-    const list = local.map(e => ({ ...e, inCloud: cloudSigs.has(signature(e.name, e.size)) }));
     const q = search.trim().toLowerCase();
-    return list.filter(e => {
-      if (q && !e.name.toLowerCase().includes(q)) return false;
-      if (filter === 'pending') return !e.inCloud;
-      if (filter === 'cloud') return e.inCloud;
-      if (filter === 'photo') return e.kind === 'photo';
-      if (filter === 'video') return e.kind === 'video';
-      return true;
-    }).sort((a,b)=> b.lastModified - a.lastModified);
-  }, [local, cloudSigs, search, filter]);
+    return local
+      .map(e => ({ ...e, inCloud: cloudSet.has(signature(e.name, e.size)) }))
+      .filter(e => {
+        if (q && !e.name.toLowerCase().includes(q)) return false;
+        if (filter === 'cloud') return e.inCloud;
+        if (filter === 'pending') return !e.inCloud;
+        if (filter === 'photo') return e.kind === 'photo';
+        if (filter === 'video') return e.kind === 'video';
+        return true;
+      })
+      .sort((a,b) => b.lastModified - a.lastModified);
+  }, [local, cloudSet, search, filter]);
 
   const counts = useMemo(() => {
-    const all = local.map(e => ({ ...e, inCloud: cloudSigs.has(signature(e.name, e.size)) }));
-    const cloudPhotos = safeCloud.filter(i => i.kind === 'photo').length;
-    const cloudVideos = safeCloud.filter(i => i.kind === 'video').length;
-    return {
-      totalLocal: all.length,
-      pending: all.filter(x=>!x.inCloud).length,
-      localCloud: all.filter(x=>x.inCloud).length,
-      cloudTotal: safeCloud.length,
-      cloudPhotos,
-      cloudVideos,
-      photos: all.filter(x=>x.kind==='photo').length,
-      videos: all.filter(x=>x.kind==='video').length,
-    };
-  }, [local, cloudSigs, safeCloud]);
+    const all = local.map(e => ({ ...e, inCloud: cloudSet.has(signature(e.name, e.size)) }));
+    const inCloud = all.filter(e => e.inCloud).length;
+    const pending = all.length - inCloud;
+    const photos = all.filter(e => e.kind === 'photo').length;
+    const videos = all.filter(e => e.kind === 'video').length;
+    return { total: all.length, inCloud, pending, photos, videos, cloudPhotos: cloudItems.filter(i=>i.kind==='photo').length, cloudVideos: cloudItems.filter(i=>i.kind==='video').length, cloudTotal: cloudItems.length };
+  }, [local, cloudSet, cloudItems]);
 
-  async function handlePick(filesList: FileList | null) {
-    const files = Array.from(filesList || []);
-    if (!files.length) return;
-    setNote(null);
-    const bySig = new Map<string, LocalEntry>();
-    for (const e of local) bySig.set(signature(e.name, e.size), e);
-    let added = 0;
-    for (const f of files) {
-      const sig = signature(f.name, f.size || 0);
-      if (bySig.has(sig)) continue;
-      bySig.set(sig, { id: uid(), name: f.name, size: f.size || 0, type: f.type || '', lastModified: f.lastModified || Date.now(), kind: kindOf(f), inCloud: cloudSigs.has(sig) });
+  function handlePick(kind: 'photo'|'video') { (kind === 'photo' ? photoRef : videoRef).current?.click(); }
+
+  function ingestFiles(files: FileList | null, kindHint: 'photo'|'video') {
+    if (!files || !files.length) return;
+    const arr = Array.from(files);
+    const bySig = new Map(local.map(e => [signature(e.name, e.size), e]));
+    let added = 0; let already = 0;
+    for (const f of arr) {
+      const sig = signature(f.name, f.size);
+      if (bySig.has(sig)) { already++; continue; }
+      const entry: LocalEntry = { id: uid(), name: f.name, size: f.size, type: f.type || '', lastModified: f.lastModified || Date.now(), kind: (f.type||'').startsWith('video/') ? 'video' : kindHint, inCloud: cloudSet.has(sig) };
+      bySig.set(sig, entry);
       added++;
     }
-    const next = Array.from(bySig.values()).sort((a,b)=>b.lastModified-a.lastModified).slice(0, 3000);
-    setLocal(next);
-    saveIndex(next);
-    if (added === 0) setNote('Nenhum arquivo novo encontrado (os selecionados já estavam na lista).');
-    else setNote(`${added} arquivo(s) adicionados à verificação do celular.`);
-    setTimeout(() => { if (photoInputRef.current) photoInputRef.current.value = ''; if (videoInputRef.current) videoInputRef.current.value = ''; if (scanInputRef.current) scanInputRef.current.value = ''; }, 0);
+    pendingFilesRef.current = [...pendingFilesRef.current, ...arr];
+    setLocal(Array.from(bySig.values()));
+    const total = arr.length;
+    const inCloudNow = arr.filter(f => cloudSet.has(signature(f.name, f.size))).length;
+    const pendingNow = total - inCloudNow;
+    setNote(`${total} arquivo(s) verificado(s): ${inCloudNow} já na nuvem, ${pendingNow} pendente(s) para salvar.${added ? ` ${added} novo(s) na lista.` : ''}${already ? ` ${already} já estava(m) na lista.` : ''}`);
   }
 
   async function uploadEntry(entry: LocalEntry) {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = entry.kind === 'video' ? 'video/*' : 'image/*';
-    input.onchange = async () => {
-      const f = input.files?.[0];
-      if (!f) return;
-      setBusy(entry.id);
-      setNote(null);
-      try {
-        await onUploadFiles([f], entry.kind);
-        const sig = signature(entry.name, entry.size);
-        const next = local.map(e => (signature(e.name,e.size)===sig ? { ...e, inCloud: true } : e));
-        setLocal(next); saveIndex(next);
-        setNote(`"${entry.name}" foi enviado para a nuvem.`);
-      } catch (e: any) {
-        setNote(e?.message || 'Falha ao enviar arquivo.');
-      } finally { setBusy(null); }
-    };
-    input.click();
+    const file = pendingFilesRef.current.find(f => signature(f.name, f.size) === signature(entry.name, entry.size));
+    if (!file) { setNote('Arquivo não está mais disponível nesta sessão. Toque em "Escanear celular" e selecione-o novamente para enviar.'); return; }
+    setBusy(entry.id);
+    try {
+      await onUploadFiles([file], entry.kind);
+      await onRefreshCloud();
+      setNote(`"${entry.name}" salvo na nuvem com sucesso.`);
+    } catch (e: any) {
+      setNote(e?.message || 'Falha ao enviar o arquivo.');
+    } finally { setBusy(null); }
   }
 
   async function uploadPendingBatch() {
-    const pending = local.filter(e => !cloudSigs.has(signature(e.name, e.size)));
-    if (!pending.length) { setNote('Não há arquivos pendentes. Tudo já está na nuvem.'); return; }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.accept = 'image/*,video/*';
-    input.onchange = async () => {
-      const files = Array.from(input.files || []);
-      if (!files.length) return;
-      setBusy('all'); setNote(null);
-      try {
-        await onUploadFiles(files, 'photo');
-        await onRefreshCloud();
-        setNote(`${files.length} arquivo(s) enviados. A verificação foi atualizada.`);
-      } catch (e: any) {
-        setNote(e?.message || 'Falha no envio em lote.');
-      } finally { setBusy(null); }
-    };
-    setNote('Selecione os arquivos pendentes para enviar. Vamos comparar e marcar os que já estiverem na nuvem.');
-    input.click();
+    const pending = local.filter(e => !cloudSet.has(signature(e.name, e.size)));
+    const files = pending.map(e => pendingFilesRef.current.find(f => signature(f.name, f.size) === signature(e.name, e.size))).filter(Boolean) as File[];
+    if (!files.length) { setNote(pending.length ? 'Os arquivos pendentes não estão disponíveis nesta sessão. Escaneie novamente para reenviar.' : 'Nenhum arquivo pendente.'); return; }
+    setBusy('all');
+    try {
+      const photos = files.filter(f => kindOf(f) === 'photo');
+      const videos = files.filter(f => kindOf(f) === 'video');
+      if (photos.length) await onUploadFiles(photos, 'photo');
+      if (videos.length) await onUploadFiles(videos, 'video');
+      await onRefreshCloud();
+      setNote(`${files.length} arquivo(s) enviado(s) para a nuvem.`);
+    } catch (e: any) {
+      setNote(e?.message || 'Falha ao enviar pendentes.');
+    } finally { setBusy(null); }
   }
 
   function clearIndex() {
-    if (!confirm('Limpar a lista de verificação do celular neste dispositivo? Isso NÃO apaga nada da nuvem.')) return;
-    setLocal([]); saveIndex([]); setNote('Lista local limpa.');
+    setLocal([]);
+    setSelected({});
+    pendingFilesRef.current = [];
+    setNote('Lista local limpa. A nuvem não foi alterada.');
   }
 
-  const cloudPreview = safeCloud.slice(0, 12);
+  function toggleSelect(id: string) { setSelected(s => ({ ...s, [id]: !s[id] })); }
+
+  const cloudPreview = cloudItems.slice(0, 12);
+  const safeCloud = Array.isArray(cloudItems) ? cloudItems : [];
 
   return (
-    <div className="view device-view">
-      <div className="view-head">
+    <div className="content view-device">
+      <div className="page-header">
         <div>
-          <p className="eyebrow">Sincronização inteligente</p>
+          <p className="page-kicker">Sincronização inteligente</p>
           <h1>Meu celular</h1>
-          <p className="view-sub">Veja o que já está salvo na nuvem e identifique o que ainda falta enviar.</p>
+          <p className="page-sub">Veja o que já está salvo na nuvem e identifique o que ainda falta enviar.</p>
         </div>
         <div className="view-head-actions">
-          <button className="btn-primary" onClick={() => scanInputRef.current?.click()}>Escanear celular</button>
-          <button className="btn-soft" onClick={() => videoInputRef.current?.click()}>Selecionar vídeos</button>
-          <input ref={photoInputRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => void handlePick(e.target.files)} />
-          <input ref={videoInputRef} type="file" accept="video/*" multiple style={{ display: 'none' }} onChange={e => void handlePick(e.target.files)} />
-          <input ref={scanInputRef} type="file" accept="image/*,video/*" multiple style={{ display: 'none' }} onChange={e => void handlePick(e.target.files)} />
+          <button className="btn-primary" onClick={() => handlePick('photo')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="14" height="16" rx="2"/><path d="M7 8h6M7 12h4"/><path d="M17 12l2 2 3-4"/></svg>
+            <span>Escanear celular</span>
+          </button>
+          <button className="btn-soft" onClick={() => handlePick('video')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2" y="4" width="14" height="16" rx="2"/><path d="m16 8 5-2v12l-5-2z"/></svg>
+            <span>Selecionar vídeos</span>
+          </button>
         </div>
       </div>
 
+      <input ref={photoRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { ingestFiles(e.target.files, 'photo'); e.currentTarget.value=''; }} />
+      <input ref={videoRef} type="file" accept="video/*" multiple style={{ display: 'none' }} onChange={e => { ingestFiles(e.target.files, 'video'); e.currentTarget.value=''; }} />
+
       <div className="device-stats-row">
-        <div className="device-stat-card">
+        <div className="device-stat-card storage">
           <span className="device-stat-label">Armazenamento na nuvem</span>
           <span className="device-stat-value">{fmtBytes(quota?.usedBytes || 0)} <small>de {fmtBytes(quota?.limitBytes || 50*1024*1024*1024)}</small></span>
-          <div className="device-storage-bar"><div className="device-storage-fill" style={{ width: `${Math.min(100, quota?.percent || 0)}%` }} /></div>
-          <span className="device-stat-sub">Restam {fmtBytes(quota?.remainingBytes || 0)} • Limite: {fmtBytes(quota?.limitBytes || 0)} por conta</span>
+          <div className="device-storage-bar">
+            <div className="device-storage-fill" style={{ width: `${Math.min(100, Math.max(0, quota?.percent || 0))}%` }} />
+          </div>
+          <span className="device-stat-sub">Restam {fmtBytes(quota?.remainingBytes ?? (50*1024*1024*1024))} • Limite: 50,0 GB por conta</span>
         </div>
       </div>
 
       <div className="device-counters">
-        <div className="device-counter"><span className="num">{counts.totalLocal}</span><span className="lbl">No celular (verificados)</span></div>
-        <div className="device-counter ok"><span className="num">{counts.cloudTotal}</span><span className="lbl">Salvos na nuvem</span></div>
+        <div className="device-counter"><span className="num">{counts.total}</span><span className="lbl">No celular (verificados)</span></div>
+        <div className="device-counter ok"><span className="num">{counts.inCloud}</span><span className="lbl">Salvos na nuvem</span></div>
         <div className="device-counter warn"><span className="num">{counts.pending}</span><span className="lbl">Pendentes</span></div>
         <div className="device-counter"><span className="num">{counts.cloudPhotos}</span><span className="lbl">Fotos na nuvem</span></div>
         <div className="device-counter"><span className="num">{counts.cloudVideos}</span><span className="lbl">Vídeos na nuvem</span></div>
@@ -191,50 +173,50 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
 
       <div className="device-toolbar">
         <div className="device-filters">
-          {([
-            ['all','Todos'],
-            ['cloud','Na nuvem'],
-            ['pending','Não salvos'],
-            ['photo','Fotos'],
-            ['video','Vídeos'],
-          ] as const).map(([id,label]) => (
-            <button key={id} className={`pill ${filter===id?'active':''}`} onClick={() => setFilter(id)}>{label}</button>
+          {([['all','Todos'],['cloud','Na nuvem'],['pending','Não salvos'],['photo','Fotos'],['video','Vídeos']] as const).map(([id,label]) => (
+            <button key={id} className={`filter-pill ${filter===id?'active':''}`} onClick={() => setFilter(id)}>{label}</button>
           ))}
         </div>
-        <div className="device-toolbar-actions">
-          <button className="btn-soft" onClick={() => void uploadPendingBatch()} disabled={busy==='all' || counts.pending===0}>Salvar pendentes na nuvem</button>
-          <button className="btn-ghost-danger" onClick={clearIndex} disabled={!local.length}>Limpar lista</button>
+        <div className="device-actions">
+          <button className="btn-primary" onClick={() => void uploadPendingBatch()} disabled={busy==='all' || counts.pending===0}>
+            {busy==='all' ? 'Enviando...' : 'Salvar pendentes na nuvem'}
+          </button>
+          <button className="btn-soft" onClick={clearIndex} disabled={!local.length}>Limpar lista</button>
         </div>
       </div>
 
       {note && <div className="device-note">{note}</div>}
 
-      <div className="device-cloud-strip">
-        <div className="device-cloud-strip-head">
-          <h3>Já na nuvem</h3>
-          <span className="muted">{counts.cloudTotal} itens salvos na sua conta</span>
+      <div className="device-cloud-head">
+        <div>
+          <p className="page-kicker">Nuvem</p>
+          <h2>Já na nuvem</h2>
         </div>
-        {cloudPreview.length === 0 ? (
-          <p className="muted" style={{ padding: '8px 0' }}>Nenhuma mídia na nuvem ainda. Envie suas fotos e vídeos para começar.</p>
-        ) : (
-          <div className="device-cloud-thumbs">
-            {cloudPreview.map(item => (
-              <button key={item.id} className="device-cloud-thumb" onClick={() => onOpenCloud(item)} title={item.fileName}>
-                {item.kind === 'photo' ? (
-                  <img src={api.thumbUrl(item.id)} alt={item.fileName} loading="lazy" />
-                ) : (
-                  <div className="device-cloud-video"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></div>
-                )}
-                <span>{item.kind === 'video' ? 'Vídeo' : 'Foto'}</span>
-              </button>
-            ))}
-            {safeCloud.length > 12 && <div className="device-cloud-more">+{safeCloud.length - 12}</div>}
-          </div>
-        )}
+        <span className="muted">{counts.cloudTotal} itens salvos na sua conta</span>
       </div>
 
+      {cloudPreview.length === 0 ? (
+        <div className="empty-state" style={{ padding: '28px 20px' }}>
+          <p className="muted">Nenhuma mídia na nuvem ainda. Envie suas fotos e vídeos para começar.</p>
+        </div>
+      ) : (
+        <div className="device-cloud-grid">
+          {cloudPreview.map(item => (
+            <button key={item.id} className="cloud-thumb" onClick={() => onOpenCloud(item)} title={item.fileName}>
+              {item.kind === 'photo' ? (
+                <img src={api.thumbUrl(item.id)} alt={item.fileName} loading="lazy" />
+              ) : (
+                <video src={api.mediaUrl(item.id)} muted playsInline preload="metadata" />
+              )}
+              <span>{item.kind === 'video' ? '▶' : '●'}</span>
+            </button>
+          ))}
+          {safeCloud.length > 12 && <div className="cloud-more">+{safeCloud.length - 12}</div>}
+        </div>
+      )}
+
       {local.length === 0 ? (
-        <div className="empty-state">
+        <div className="empty-state" style={{ marginTop: 8 }}>
           <div className="empty-icon">
             <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2"><rect x="3" y="4" width="14" height="16" rx="2"/><path d="M7 8h6M7 12h4"/><path d="M17 12l2 2 3-4" strokeWidth="1.6"/></svg>
           </div>
@@ -245,38 +227,29 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
       ) : (
         <div className="device-list">
           {merged.length === 0 ? (
-            <div className="device-empty-filter">Nenhum item neste filtro.</div>
+            <div className="empty-state" style={{ padding: 18 }}><p className="muted">Nenhum item neste filtro.</p></div>
           ) : merged.map(e => (
-            <article key={e.id} className={`device-item ${e.inCloud ? 'is-cloud' : 'is-pending'}`}>
-              <div className="device-item-icon">
-                {e.kind === 'photo' ? (
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="9.5" r="1.2"/><path d="M21 16l-5.2-5.2L5 21"/></svg>
-                ) : (
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/></svg>
-                )}
+            <div key={e.id} className={`device-row ${e.inCloud ? 'is-cloud' : 'is-pending'}`}>
+              <button className={`device-select-btn ${selected[e.id] ? 'on' : ''}`} onClick={() => toggleSelect(e.id)} aria-label="Selecionar">
+                {selected[e.id] ? '✓' : ''}
+              </button>
+              <div className="device-row-main">
+                <div className="device-row-name" title={e.name}>{e.name}</div>
+                <div className="device-row-meta">
+                  <span>{e.kind === 'photo' ? 'Foto' : 'Vídeo'}</span>
+                  <span>•</span>
+                  <span>{fmtBytes(e.size)}</span>
+                  <span>•</span>
+                  <span>{fmtDate(e.lastModified)}</span>
+                </div>
               </div>
-              <div className="device-item-body">
-                <div className="device-item-name" title={e.name}>{e.name}</div>
-                <div className="device-item-meta">{e.kind === 'photo' ? 'Foto' : 'Vídeo'} • {fmtBytes(e.size)} • {fmtDate(e.lastModified)}</div>
-              </div>
-              <div className="device-item-status">
-                {e.inCloud ? (
-                  <span className="cloud-badge" title="Já está salvo na nuvem">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg>
-                    Na nuvem
-                  </span>
-                ) : (
-                  <span className="cloud-badge warn">Pendente</span>
-                )}
-              </div>
-              <div className="device-item-actions">
-                {!e.inCloud && (
-                  <button className="btn-chip warn" onClick={() => void uploadEntry(e)} disabled={busy===e.id || busy==='all'}>
-                    {busy===e.id ? 'Enviando...' : 'Salvar na nuvem'}
-                  </button>
-                )}
-              </div>
-            </article>
+              <span className={`device-status-pill ${e.inCloud ? 'ok' : 'warn'}`}>{e.inCloud ? 'Na nuvem' : 'Pendente'}</span>
+              {!e.inCloud && (
+                <button className="btn-mini btn-primary-mini" onClick={() => void uploadEntry(e)} disabled={busy===e.id || busy==='all'}>
+                  {busy===e.id ? 'Enviando...' : 'Salvar'}
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
