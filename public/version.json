@@ -1,8 +1,8 @@
 {
-  "version": "1.4.1",
-  "versionCode": 9,
+  "version": "1.4.2",
+  "versionCode": 10,
   "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk",
-  "notes": "Splash mais longa com animação do celular indo para a nuvem + remoção do botão Celular do menu inferior (estava com erro).",
+  "notes": "Correção do pacote de instalação (APK assinado corretamente) + splash mais longa com animação celular→nuvem e menu inferior ajustado.",
   "required": false,
   "minSupportedCode": 1
 }
