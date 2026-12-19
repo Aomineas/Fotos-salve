@@ -71,9 +71,33 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString(), dbMode, persistent, ...(persistent ? {} : { warning: 'Armazenamento NÃO persistente (json-local). Defina DATABASE_URL para não perder dados.' }) });
 });
 
-const APP_VERSION = String(process.env.APP_VERSION || '1.4.0');
-const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 8);
 const APP_APK_URL = String(process.env.APP_APK_URL || '').trim(); // optional absolute override
+
+function readVersionManifest() {
+  try {
+    const p = path.join(__dirname, '..', 'public', 'version.json');
+    const raw = fs.readFileSync(p, 'utf8');
+    const j = JSON.parse(raw);
+    return {
+      version: String(j.version || '1.4.0'),
+      versionCode: Number(j.versionCode || 8),
+      apkUrl: String(j.apkUrl || '').trim(),
+      notes: String(j.notes || ''),
+      required: !!j.required,
+      minSupportedCode: Number(j.minSupportedCode || 1),
+    };
+  } catch {
+    return { version: '1.4.0', versionCode: 8, apkUrl: '', notes: '', required: false, minSupportedCode: 1 };
+  }
+}
+function resolvedVersion(req) {
+  const m = readVersionManifest();
+  const version = String(process.env.APP_VERSION || m.version || '1.4.0');
+  const versionCode = Number(process.env.APP_VERSION_CODE || m.versionCode || 8);
+  const base = `${req.protocol}://${req.get('host')}`;
+  const apkUrl = APP_APK_URL || m.apkUrl || `${base}/downloads/Fotos-Salve.apk`;
+  return { version, versionCode, apkUrl, notes: m.notes || '', required: !!m.required, minSupportedCode: m.minSupportedCode || 1 };
+}
 
 app.get('/api/public-config', (_req, res) => {
   const ids = googleClientIds();
@@ -84,22 +108,12 @@ app.get('/api/public-config', (_req, res) => {
 });
 
 app.get('/download', (req, res) => {
-  const base = APP_APK_URL || `${req.protocol}://${req.get('host')}`;
-  const apkUrl = APP_APK_URL || `${base}/downloads/Fotos-Salve.apk`;
+  const { apkUrl } = resolvedVersion(req);
   return res.redirect(302, apkUrl);
 });
 
 app.get('/api/app-version', (req, res) => {
-  const base = APP_APK_URL || `${req.protocol}://${req.get('host')}`;
-  const apkUrl = APP_APK_URL || `${base}/downloads/Fotos-Salve.apk`;
-  res.json({
-    version: APP_VERSION,
-    versionCode: APP_VERSION_CODE,
-    apkUrl,
-    notes: 'Correção: login com Google mais confiável + opção de verificar atualização na tela de login.',
-    required: false,
-    minSupportedCode: 1,
-  });
+  res.json(resolvedVersion(req));
 });
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
