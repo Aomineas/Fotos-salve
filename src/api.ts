@@ -49,9 +49,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
   if (!isForm && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  // Evita a página de aviso do localtunnel quando o backend está publicado via túnel.
-  headers.set('bypass-tunnel-reminder', 'true');
-  const res = await fetch(apiUrl(path), { ...options, headers });
+  // Evita a p�gina de aviso do localtunnel quando o backend est� publicado via t�nel.
+  if (runtimeBase.includes('loca.lt')) headers.set('bypass-tunnel-reminder', 'true');
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), { ...options, headers });
+  } catch {
+    // retry once (Render cold start / rede móvel instável)
+    await new Promise(r => setTimeout(r, 1500));
+    try {
+      res = await fetch(apiUrl(path), { ...options, headers });
+    } catch {
+      throw new Error('Falha de conexão com o servidor. Verifique sua internet e tente novamente.');
+    }
+  }
   const isJson = (res.headers.get('content-type') || '').includes('application/json');
   const data = isJson ? await res.json().catch(() => ({})) : await res.text();
   if (!res.ok) {
@@ -88,7 +99,7 @@ export const api = {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', apiUrl('/api/media/upload'));
       if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      xhr.setRequestHeader('bypass-tunnel-reminder', 'true');
+      if (runtimeBase.includes('loca.lt')) xhr.setRequestHeader('bypass-tunnel-reminder', 'true');
       xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
       xhr.onerror = () => reject(new Error('Falha de rede durante o envio.'));
       xhr.onload = () => {
