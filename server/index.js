@@ -92,8 +92,13 @@ function readVersionManifest() {
 }
 function resolvedVersion(req) {
   const m = readVersionManifest();
-  const version = String(process.env.APP_VERSION || m.version || '1.4.0');
-  const versionCode = Number(process.env.APP_VERSION_CODE || m.versionCode || 8);
+  // Fonte principal: public/version.json (bumpado a cada release). Env só sobrescreve se for EXPLICITAMENTE maior (evita dashboard preso em versão velha).
+  const envV = String(process.env.APP_VERSION || '').trim();
+  const envC = Number(process.env.APP_VERSION_CODE || 0);
+  let version = m.version || '1.4.0';
+  let versionCode = Number(m.versionCode || 8);
+  if (envV && envC > versionCode) { version = envV; versionCode = envC; }
+  else if (envV && !m.version) { version = envV; versionCode = envC || versionCode; }
   const base = `${req.protocol}://${req.get('host')}`;
   const apkUrl = APP_APK_URL || m.apkUrl || `${base}/downloads/Fotos-Salve.apk`;
   return { version, versionCode, apkUrl, notes: m.notes || '', required: !!m.required, minSupportedCode: m.minSupportedCode || 1 };
