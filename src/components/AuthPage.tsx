@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
 import { api, setToken } from '../api';
 import type { User } from '../types';
+import { checkForUpdate, APP_VERSION } from '../update';
 
 declare global { interface Window { google?: any; } }
 
@@ -60,50 +61,63 @@ export function AuthPage({ onAuthenticated }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    const DEFAULT_GOOGLE_CLIENT_ID = '611661350217-eioadac2m42f30mtqsp08do1f5r93sqh.apps.googleusercontent.com';
+    async function loadConfigWithRetry(retries = 2): Promise<string> {
+      for (let i = 0; i <= retries; i++) {
+        try {
+          const cfg = await api.getPublicConfig();
+          const id = (cfg.googleClientId || '').trim();
+          if (id) return id;
+        } catch { /* tenta de novo */ }
+        if (i < retries) await new Promise(r => setTimeout(r, 1500));
+      }
+      return '';
+    }
     (async () => {
       try {
-        const cfg = await api.getPublicConfig();
+        let id = await loadConfigWithRetry(2);
+        // Fallback: no app nativo, usa o client ID padrão se o servidor não respondeu
+        if (!id && native) id = DEFAULT_GOOGLE_CLIENT_ID;
         if (cancelled) return;
-        const id = (cfg.googleClientId || '').trim();
         setGoogleClientId(id);
         if (!id) return;
-
         if (native) {
-          // Login nativo (sem abrir navegador)
-          await SocialLogin.initialize({
-            google: {
-              webClientId: id, // usa o Web Client ID para obter idToken verificável no backend
-              mode: 'online',
-            },
-          });
-          if (!cancelled) setGoogleNativeReady(true);
+          try {
+            await (SocialLogin as any).initialize({
+              google: { webClientId: id, mode: 'online' },
+            });
+            if (!cancelled) setGoogleNativeReady(true);
+          } catch (e: any) {
+            if (!cancelled) setError(e?.message || 'Falha ao iniciar login com Google nativo.');
+          }
           return;
         }
 
         // Web: Google Identity Services (botão)
         await loadGoogleScript();
-        if (cancelled || !window.google?.accounts?.id) return;
-        window.google.accounts.id.initialize({
-          client_id: id,
-          callback: async (resp: any) => {
-            const credential = resp?.credential;
-            if (!credential) { setError('O Google não retornou a credencial. Tente novamente.'); return; }
-            setLoading(true); setError(null);
-            try {
-              const r = await api.googleLogin(credential);
-              setToken(r.token);
-              onAuthenticated(r.user);
-            } catch (err: any) {
-              setError(err?.message || 'Não foi possível entrar com o Google.');
-            } finally { setLoading(false); }
-          },
-          ux_mode: 'popup',
-          auto_select: false,
-          context: 'signin',
-        });
-        setGoogleReady(true);
+        if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
+        googleBtnRef.current.innerHTML = '';
+        const width = Math.min(360, Math.max(240, googleBtnRef.current.clientWidth || 320));
+        try {
+          window.google.accounts.id.renderButton(googleBtnRef.current, {
+            type: 'standard', theme: 'outline', size: 'large', shape: 'pill',
+            text: mode === 'register' ? 'signup_with' : 'signin_with',
+            logo_alignment: 'left', width,
+          });
+        } catch (e) {
+          console.error('Erro ao renderizar botão Google:', e);
+        }
       } catch {
-        /* ignora */
+        // Último recurso: tenta mostrar Google nativo com ID padrão
+        if (!cancelled && native) {
+          setGoogleClientId(DEFAULT_GOOGLE_CLIENT_ID);
+          try {
+            await (SocialLogin as any).initialize({
+              google: { webClientId: DEFAULT_GOOGLE_CLIENT_ID, mode: 'online' },
+            });
+            if (!cancelled) setGoogleNativeReady(true);
+          } catch { /* ignora */ }
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -123,6 +137,24 @@ export function AuthPage({ onAuthenticated }: Props) {
     } catch { /* noop */ }
   }, [googleReady, googleClientId, mode, native]);
 
+
+  async function handleCheckUpdate() {
+    setCheckingUpdate(true);
+    setUpdateMsg(null);
+    try {
+      const r = await checkForUpdate();
+      if (r.updateAvailable && r.info) {
+        setUpdateMsg(`Nova versão disponível (v${r.info.version}). Baixando...`);
+        window.open(r.info.apkUrl, '_blank', 'noopener');
+      } else {
+        setUpdateMsg('Você já está na versão mais recente.');
+      }
+    } catch {
+      setUpdateMsg('Não foi possível verificar agora. Tente novamente.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
   async function handleNativeGoogle() {
     if (!googleNativeReady || googleLoading || loading) return;
     setGoogleLoading(true); setError(null);
@@ -250,6 +282,13 @@ export function AuthPage({ onAuthenticated }: Props) {
             <span className="auth-legal-sep">•</span>
             <a className="auth-legal-link" href="/terms.html" target="_blank" rel="noreferrer">Termos</a>
           </p>
+          <div className="auth-update-row">
+            <button type="button" className="auth-link-btn" onClick={handleCheckUpdate} disabled={checkingUpdate}>
+              {checkingUpdate ? 'Verificando atualização...' : 'Verificar atualização do app'}
+            </button>
+            <span className="auth-version-label">v{APP_VERSION}</span>
+          </div>
+          {updateMsg && <p className="auth-update-msg">{updateMsg}</p>}
         </div>
       </div>
     </div>

@@ -1064,6 +1064,11 @@ a { color: inherit; text-decoration: none; }
 .auth-legal-link{color:#4f6fe8;text-decoration:none;font-weight:600;}
 .auth-legal-link:hover{text-decoration:underline;}
 .auth-legal-sep{color:#9aacc8;}
+.auth-update-row{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.auth-link-btn{background:none;border:none;padding:0;color:#4f6fe8;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+.auth-link-btn:disabled{opacity:.6;cursor:default;}
+.auth-version-label{font-size:.74rem;color:#8a9bb5;font-weight:600;}
+.auth-update-msg{margin-top:8px;font-size:.8rem;color:#3f5f86;line-height:1.35;}
 .about-note{margin-top:14px;color:#60748f;font-size:.9rem;line-height:1.55;}
 .about-links{margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;}
 .about-link{color:var(--primary);text-decoration:none;font-weight:600;font-size:.9rem;}
