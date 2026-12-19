@@ -56,6 +56,8 @@ export function AuthPage({ onAuthenticated }: Props) {
   const [googleReady, setGoogleReady] = useState(false); // web GSI ready
   const [googleNativeReady, setGoogleNativeReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const native = Capacitor.isNativePlatform();
 
@@ -142,12 +144,14 @@ export function AuthPage({ onAuthenticated }: Props) {
     setCheckingUpdate(true);
     setUpdateMsg(null);
     try {
-      const r = await checkForUpdate();
-      if (r.updateAvailable && r.info) {
-        setUpdateMsg(`Nova versão disponível (v${r.info.version}). Baixando...`);
-        window.open(r.info.apkUrl, '_blank', 'noopener');
-      } else {
+      const r = await checkForUpdate({ force: true });
+      if (r.update) {
+        setUpdateMsg(`Nova versão disponível (v${r.update.version}). Abrindo download...`);
+        window.open(r.update.apkUrl, '_blank', 'noopener');
+      } else if (r.latest) {
         setUpdateMsg('Você já está na versão mais recente.');
+      } else {
+        setUpdateMsg(r.error || 'Não foi possível verificar agora. Tente novamente.');
       }
     } catch {
       setUpdateMsg('Não foi possível verificar agora. Tente novamente.');

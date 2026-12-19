@@ -18,6 +18,18 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function(){
+        function show(msg){
+          var el=document.getElementById('__err');
+          if(!el){ el=document.createElement('pre'); el.id='__err'; el.style.cssText='position:fixed;inset:0;z-index:99999;background:#111;color:#f66;padding:16px;white-space:pre-wrap;overflow:auto;font:14px/1.4 monospace'; document.body.appendChild(el); }
+          el.textContent += msg + "\n\n";
+        }
+        window.addEventListener('error', function(e){ show('ERROR: '+(e.message||e.error)+'\n'+(e.filename||'')+':'+(e.lineno||'')+':'+(e.colno||'')+'\n'+((e.error&&e.error.stack)||'')); });
+        window.addEventListener('unhandledrejection', function(e){ var r=e.reason; show('REJECTION: '+(r&&(r.stack||r.message)||String(r))); });
+        window.__showErr = show;
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
