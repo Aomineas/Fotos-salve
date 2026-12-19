@@ -70,11 +70,14 @@ export function UpdateBanner({ manual = null, manualInfo = null, onManualClose, 
         <p className="update-notes">{current.notes || 'Uma nova versão do Fotos Salve está pronta com melhorias e correções.'}</p>
         <div className="update-actions">
           <button className="btn-primary" onClick={onUpdate} disabled={downloading}>
-            {downloading ? 'Baixando atualização...' : 'Atualizar agora'}
+            {downloading ? 'Baixando atualização...' : '⬇️ Baixar atualização'}
           </button>
-          {!current.required && <button className="btn-soft" onClick={onDismiss} disabled={downloading}>Agora não</button>}
+          <a className="btn-soft" href={current.apkUrl + (current.apkUrl.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(current.version)} target="_blank" rel="noopener" download={`Fotos-Salve-${current.version}.apk`} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',textDecoration:'none'}}>
+            Download direto (APK)
+          </a>
+          {!current.required && <button className="btn-ghost" onClick={onDismiss} disabled={downloading} style={{background:'none',border:'none',color:'#7a8aa8',cursor:'pointer',padding:'6px'}}>Agora não</button>}
         </div>
-        <p className="update-hint">O download será feito pelo app. Ao terminar, toque na notificação/arquivo para instalar (permita "Instalar apps desconhecidos" se o Android pedir).</p>
+        <p className="update-hint">Toque em "Baixar atualização". Ao terminar, abra o arquivo baixado para instalar (permita "Instalar apps desconhecidos" se o Android pedir).</p>
       </div>
     </div>
   );
