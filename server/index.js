@@ -71,8 +71,8 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString(), dbMode, persistent, ...(persistent ? {} : { warning: 'Armazenamento NÃO persistente (json-local). Defina DATABASE_URL para não perder dados.' }) });
 });
 
-const APP_VERSION = String(process.env.APP_VERSION || '1.3.0');
-const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 7);
+const APP_VERSION = String(process.env.APP_VERSION || '1.4.0');
+const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 8);
 const APP_APK_URL = String(process.env.APP_APK_URL || '').trim(); // optional absolute override
 
 app.get('/api/public-config', (_req, res) => {

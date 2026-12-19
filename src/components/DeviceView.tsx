@@ -19,8 +19,25 @@ function uid() { return Math.random().toString(36).slice(2) + Date.now().toStrin
 function fmtBytes(bytes: number) { if (!bytes) return '0 B'; const k=1024,s=['B','KB','MB','GB','TB']; const i=Math.floor(Math.log(bytes)/Math.log(k)); return `${(bytes/Math.pow(k,i)).toFixed(i?1:0)} ${s[i]}`; }
 function fmtDate(ts: number) { try { return new Date(ts).toLocaleDateString('pt-BR'); } catch { return ''; } }
 function kindOf(file: File): 'photo'|'video' { return (file.type || '').toLowerCase().startsWith('video/') ? 'video' : 'photo'; }
-function signature(name: string, size: number) { return `${name.trim().toLowerCase()}|${size}`; }
-function loadIndex(): LocalEntry[] { try { const raw = localStorage.getItem(LS_KEY); if (!raw) return []; const p = JSON.parse(raw); return Array.isArray(p) ? p : []; } catch { return []; } }
+function safeStr(v: unknown) { return String(v ?? '').trim(); }
+function signature(name: unknown, size: unknown) { return `${safeStr(name).toLowerCase()}|${Number(size) || 0}`; }
+function loadIndex(): LocalEntry[] {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return [];
+    const p = JSON.parse(raw);
+    if (!Array.isArray(p)) return [];
+    return p.filter(x => x && typeof x === 'object').map((x: any) => ({
+      id: safeStr(x.id) || uid(),
+      name: safeStr(x.name) || 'arquivo',
+      size: Number(x.size) || 0,
+      type: safeStr(x.type) || 'application/octet-stream',
+      lastModified: Number(x.lastModified) || Date.now(),
+      kind: x.kind === 'video' ? 'video' : 'photo',
+      inCloud: !!x.inCloud,
+    } as LocalEntry));
+  } catch { return []; }
+}
 function saveIndex(items: LocalEntry[]) { try { localStorage.setItem(LS_KEY, JSON.stringify(items.slice(0, 5000))); } catch {} }
 
 export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCloud, search, quota }: Props) {
@@ -37,27 +54,27 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
 
   const cloudSet = useMemo(() => {
     const s = new Set<string>();
-    for (const it of cloudItems) s.add(signature(it.fileName, it.size));
+    for (const it of cloudItems) s.add(signature(safeStr(it.fileName), it.size));
     return s;
   }, [cloudItems]);
 
   const merged = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = safeStr(search).toLowerCase();
     return local
-      .map(e => ({ ...e, inCloud: cloudSet.has(signature(e.name, e.size)) }))
+      .map(e => ({ ...e, name: safeStr(e.name) || 'arquivo', inCloud: cloudSet.has(signature(safeStr(e.name), e.size)) }))
       .filter(e => {
-        if (q && !e.name.toLowerCase().includes(q)) return false;
+        if (q && !safeStr(e.name).toLowerCase().includes(q)) return false;
         if (filter === 'cloud') return e.inCloud;
         if (filter === 'pending') return !e.inCloud;
         if (filter === 'photo') return e.kind === 'photo';
         if (filter === 'video') return e.kind === 'video';
         return true;
       })
-      .sort((a,b) => b.lastModified - a.lastModified);
+      .sort((a,b) => (Number(b.lastModified) || 0) - (Number(a.lastModified) || 0));
   }, [local, cloudSet, search, filter]);
 
   const counts = useMemo(() => {
-    const all = local.map(e => ({ ...e, inCloud: cloudSet.has(signature(e.name, e.size)) }));
+    const all = local.map(e => ({ ...e, inCloud: cloudSet.has(signature(safeStr(e.name), e.size)) }));
     const inCloud = all.filter(e => e.inCloud).length;
     const pending = all.length - inCloud;
     const photos = all.filter(e => e.kind === 'photo').length;
@@ -101,7 +118,7 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
   }
 
   async function uploadPendingBatch() {
-    const pending = local.filter(e => !cloudSet.has(signature(e.name, e.size)));
+    const pending = local.filter(e => !cloudSet.has(signature(safeStr(e.name), e.size)));
     const files = pending.map(e => pendingFilesRef.current.find(f => signature(f.name, f.size) === signature(e.name, e.size))).filter(Boolean) as File[];
     if (!files.length) { setNote(pending.length ? 'Os arquivos pendentes não estão disponíveis nesta sessão. Escaneie novamente para reenviar.' : 'Nenhum arquivo pendente.'); return; }
     setBusy('all');
@@ -256,3 +273,4 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
     </div>
   );
 }
+

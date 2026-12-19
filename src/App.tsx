@@ -14,6 +14,8 @@ import { SettingsView } from './components/SettingsView';
 import { UploadModal } from './components/UploadModal';
 import { MediaViewer } from './components/MediaViewer';
 import { UpdateBanner } from './components/UpdateBanner';
+import { SplashScreen } from './components/SplashScreen';
+import { applyTheme, getStoredTheme, type ThemeId } from './theme';
 import type { UpdateInfo } from './update';
 
 const emptyStats: Stats = { totalCount: 0, photosCount: 0, videosCount: 0, totalBytes: 0, photoBytes: 0, videoBytes: 0 };
@@ -24,6 +26,8 @@ interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; 
 
 export function App() {
   const [booting, setBooting] = useState(() => !!getToken());
+  const [splashDone, setSplashDone] = useState(false);
+  const [theme, setTheme] = useState<ThemeId>(() => getStoredTheme());
   const [user, setUser] = useState<User | null>(null);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [stats, setStats] = useState<Stats>(emptyStats);
@@ -41,6 +45,9 @@ export function App() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => { applyTheme(theme); }, [theme]);
+  useEffect(() => { const t = window.setTimeout(() => setSplashDone(true), 1700); return () => window.clearTimeout(t); }, []);
+  const handleThemeChange = useCallback((id: ThemeId) => { setTheme(id); applyTheme(id); }, []);
   const [pullY, setPullY] = useState(0);
   const [manualUpdate, setManualUpdate] = useState<UpdateInfo | null>(null);
   const touchStartYRef = useRef<number | null>(null);
@@ -315,12 +322,13 @@ export function App() {
     if (view === 'videos') return <VideosView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('video')} search={search} />;
     if (view === 'library') return <LibraryView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('photo')} search={search} />;
         if (view === 'device') return <DeviceView cloudItems={items} onUploadFiles={async (files, kind) => { await handleUpload(files, kind); }} onOpenCloud={openViewer} onRefreshCloud={async () => { await refreshMedia({ silent: true }); }} search={search} quota={quota} />;
-    if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} onUpdateFound={(info) => setManualUpdate(info)} />;
+    if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} onUpdateFound={(info) => setManualUpdate(info)} theme={theme} onThemeChange={handleThemeChange} />;
     return <HomeView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onNavigatePhotos={() => setView('photos')} onNavigateVideos={() => setView('videos')} onUpload={() => openUpload('photo')} search={search} />;
   })();
 
   return (
     <div className="shell">
+      {!splashDone && <SplashScreen onDone={() => setSplashDone(true)} />}
       <Topbar
         user={user}
         view={view}

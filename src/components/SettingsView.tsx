@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import type { User, Stats } from '../types';
 import { APP_VERSION, checkForUpdate, clearDismissedVersion, type UpdateInfo } from '../update';
+import { THEMES, type ThemeId, getStoredTheme } from '../theme';
 
 interface Props {
   user: User;
@@ -10,6 +11,8 @@ interface Props {
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
   onLogout: () => void;
   onUpdateFound?: (info: UpdateInfo) => void;
+  theme?: ThemeId;
+  onThemeChange?: (id: ThemeId) => void;
 }
 
 function fmtBytes(bytes: number) {
@@ -23,7 +26,7 @@ function IconLogout() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
 }
 
-export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout, onUpdateFound }: Props) {
+export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout, onUpdateFound, theme: themeProp, onThemeChange }: Props) {
   const [name, setName] = useState(user.name);
   const [picture, setPicture] = useState(user.picture || '');
   const [saving, setSaving] = useState(false);
@@ -121,8 +124,9 @@ export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout, on
     a.remove();
   }
 
-  const totalLimit = 50 * 1024 * 1024 * 1024;
-  const usedPercent = Math.min(100, Math.max(0, (stats.totalBytes / totalLimit) * 100));
+  const currentTheme = (themeProp || getStoredTheme()) as ThemeId;
+  const limitBytes = 50 * 1024 * 1024 * 1024;
+  const usedPercent = Math.min(100, (stats.totalBytes / limitBytes) * 100);
 
   return (
     <div className="content view-settings">
@@ -211,6 +215,35 @@ export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout, on
           </form>
         </section>
 
+                <section className="settings-card">
+          <div className="settings-card-head">
+            <div className="settings-card-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 2a10 10 0 1 0 0 20c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H16a4 4 0 0 0 4-4c0-5.5-4.5-10.6-8-10.6Z"/><circle cx="7.5" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="17" cy="11" r="1" fill="currentColor" stroke="none"/></svg>
+            </div>
+            <div>
+              <h2>Aparência</h2>
+              <p>Escolha o tema do app. A mudança é aplicada na hora.</p>
+            </div>
+          </div>
+          <div className="theme-grid">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`theme-card${currentTheme === t.id ? ' active' : ''}`}
+                onClick={() => onThemeChange?.(t.id)}
+                aria-pressed={currentTheme === t.id}
+                title={t.name}
+              >
+                <span className="theme-swatch" style={{ background: t.swatch }}><span className="theme-swatch-dot" /></span>
+                <span className="theme-card-name">{t.name}</span>
+                {currentTheme === t.id && <span className="theme-card-check">✓</span>}
+              </button>
+            ))}
+          </div>
+          <p className="theme-note">Tema atual: <strong>{THEMES.find(x=>x.id===currentTheme)?.name || 'Padrão (Escuro)'}</strong></p>
+        </section>
+
         <section className="settings-card">
           <div className="settings-card-head">
             <div className="settings-card-icon">
@@ -218,28 +251,30 @@ export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout, on
             </div>
             <div>
               <h2>Armazenamento</h2>
-              <p>Veja o espaço usado pelas suas mídias na nuvem.</p>
+              <p>Veja o espaço usado pelas suas mídias na nuvem (limite de 50 GB por conta).</p>
             </div>
           </div>
           <div className="storage-used">
             <span className="storage-used-number">{fmtBytes(stats.totalBytes)}</span>
-            <span className="storage-used-label">usados na nuvem</span>
+            <span className="storage-used-label">de 50 GB usados</span>
           </div>
-          <p className="storage-detail">
-            Fotos: {stats.photosCount} ({fmtBytes(stats.photoBytes)}) • Vídeos: {stats.videosCount} ({fmtBytes(stats.videoBytes)})
-          </p>
-          <p className="storage-detail">Total: {stats.totalCount} {stats.totalCount === 1 ? 'item' : 'itens'}</p>
-          <div className="storage-bar-wrap">
-            <div className="storage-bar">
-              <div className="storage-bar-fill" style={{ width: `${Math.min(100, Math.max(usedPercent > 0 ? 2 : 0, usedPercent))}%` }} />
+          <div className="storage-bar-wrap" style={{marginTop:10}}>
+            <div className="storage-bar storage-bar-lg">
+              <div className="storage-bar-fill" style={{ width: `${Math.min(100, Math.max(stats.totalBytes > 0 ? 1.5 : 0, usedPercent))}%` }} />
             </div>
             <div className="storage-bar-labels">
-              <span>0</span><span>50 GB por conta</span>
+              <span>{fmtBytes(stats.totalBytes)} usados</span>
+              <span>{fmtBytes(Math.max(0, limitBytes - stats.totalBytes))} livres</span>
             </div>
+          </div>
+          <div className="storage-counters">
+            <div className="storage-counter"><span className="storage-counter-num">{stats.photosCount}</span><span className="storage-counter-label">Fotos</span><span className="storage-counter-sub">{fmtBytes(stats.photoBytes)}</span></div>
+            <div className="storage-counter"><span className="storage-counter-num">{stats.videosCount}</span><span className="storage-counter-label">Vídeos</span><span className="storage-counter-sub">{fmtBytes(stats.videoBytes)}</span></div>
+            <div className="storage-counter"><span className="storage-counter-num">{stats.totalCount}</span><span className="storage-counter-label">Total</span><span className="storage-counter-sub">{usedPercent.toFixed(1)}% de 50 GB</span></div>
           </div>
         </section>
 
-        <section className="settings-card">
+<section className="settings-card">
           <div className="settings-card-head">
             <div className="settings-card-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 2v4"/><path d="m6.3 6.3 2.8 2.8"/><path d="M2 12h4"/><path d="m6.3 17.7 2.8-2.8"/><path d="M12 22v-4"/><path d="m17.7 17.7-2.8-2.8"/><path d="M22 12h-4"/><path d="m17.7 6.3-2.8 2.8"/></svg>

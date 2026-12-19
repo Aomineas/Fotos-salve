@@ -28,18 +28,31 @@ function Card({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => void;
   return (
     <article className={`media-card ${item.kind === 'video' ? 'video-card' : 'photo-card'}`} onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen()}>
       <div className="media-thumb">
-        {!broken ? (
+                {!broken ? (
           item.kind === 'photo' ? (
             <img src={src} alt={item.fileName} loading="lazy" decoding="async" onError={() => setBroken(true)} />
           ) : (
-            <video src={src} muted preload="metadata" onError={() => setBroken(true)} />
+            <video src={`${src}#t=0.15`} muted preload="metadata" playsInline onError={() => setBroken(true)} />
           )
         ) : (
           <div className="media-thumb-fallback">
-            <span className="media-thumb-icon">{item.kind === 'photo' ? '▣' : '▶'}</span>
+            <span className="media-thumb-icon">{item.kind === 'photo' ? (
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="9.5" r="1.2"/><path d="m21 16-5.2-5.2L6 20"/></svg>
+            ) : (
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m8 6 10 6-10 6z"/><rect x="2.5" y="4.5" width="19" height="15" rx="3.5"/></svg>
+            )}</span>
           </div>
         )}
-        {item.kind === 'video' && <span className="video-badge">VÍDEO</span>}
+        {item.kind === 'video' && (
+          <>
+            <span className="video-badge">VÍDEO</span>
+            <div className="video-play-overlay" aria-hidden="true">
+              <span className="video-play-overlay-btn">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5L8 5.5z"/></svg>
+              </span>
+            </div>
+          </>
+        )}
         <div className="media-card-overlay">
           <button className="card-action" onClick={(e) => { e.stopPropagation(); onDelete(); }} aria-label="Apagar" title="Apagar">🗑</button>
         </div>

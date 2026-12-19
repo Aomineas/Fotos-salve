@@ -1,7 +1,7 @@
 import { getApiBase } from './api';
 
-export const APP_VERSION = '1.3.0';
-export const APP_VERSION_CODE = 7;
+export const APP_VERSION = '1.4.0';
+export const APP_VERSION_CODE = 8;
 const DISMISS_KEY = 'fotos-salve-dismiss-update';
 
 export interface UpdateInfo {
