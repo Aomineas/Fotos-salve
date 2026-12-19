@@ -67,8 +67,8 @@ const actionLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString(), dbMode: isUsingPostgres() ? 'postgres' : 'json-local' }));
 
-const APP_VERSION = String(process.env.APP_VERSION || '1.2.0');
-const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 3);
+const APP_VERSION = String(process.env.APP_VERSION || '1.2.1');
+const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 4);
 const APP_APK_URL = String(process.env.APP_APK_URL || '').trim(); // optional absolute override
 
 app.get('/api/public-config', (_req, res) => {
@@ -92,7 +92,7 @@ app.get('/api/app-version', (req, res) => {
     version: APP_VERSION,
     versionCode: APP_VERSION_CODE,
     apkUrl,
-    notes: 'Melhorias de estabilidade, login e sincronização das suas fotos.',
+    notes: 'Nova versão com melhorias de segurança, links de privacidade/termos e atualização dentro do app.',
     required: false,
     minSupportedCode: 1,
   });
