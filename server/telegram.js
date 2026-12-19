@@ -266,7 +266,7 @@ export async function fetchTelegramFileStream(itemOrId) {
   if (!msg || !msg.media) throw Object.assign(new Error('Arquivo não encontrado no armazenamento.'), { status: 404 });
 
   // Download to buffer (safe for typical media; MTProto allows larger but we cap at upload limit)
-  const buf = await c.downloadMedia(msg, { workers: 1 });
+  const buf = await c.downloadMedia(msg, { workers: 4 });
   if (!buf) throw Object.assign(new Error('Falha ao baixar arquivo do armazenamento.'), { status: 502 });
   const buffer = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
 

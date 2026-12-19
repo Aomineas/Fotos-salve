@@ -303,11 +303,46 @@ app.post('/api/media/upload', actionLimiter, authRequired, upload.single('file')
   res.status(201).json({ item });
 }));
 
+// Small in-memory media cache (speeds up range requests / reopens; avoids re-downloading from Telegram)
+const MEDIA_CACHE_MAX_BYTES = 120 * 1024 * 1024; // 120MB total
+const MEDIA_CACHE_MAX_ITEM = 40 * 1024 * 1024;  // cache single items up to 40MB
+let _cacheBytes = 0;
+const _mediaCache = new Map(); // key -> { buffer, mimeType, fileName, size, ts }
+function cacheGet(key) {
+  const v = _mediaCache.get(key);
+  if (!v) return null;
+  v.ts = Date.now();
+  return v;
+}
+function cacheSet(key, val) {
+  if (!val?.buffer) return;
+  const size = val.buffer.length || 0;
+  if (size <= 0 || size > MEDIA_CACHE_MAX_ITEM) return;
+  if (_mediaCache.has(key)) { const old = _mediaCache.get(key); _cacheBytes -= old?.buffer?.length || 0; _mediaCache.delete(key); }
+  while (_cacheBytes + size > MEDIA_CACHE_MAX_BYTES && _mediaCache.size) {
+    // evict oldest
+    let oldestK = null, oldestT = Infinity;
+    for (const [k, v] of _mediaCache) { if (v.ts < oldestT) { oldestT = v.ts; oldestK = k; } }
+    if (!oldestK) break;
+    const o = _mediaCache.get(oldestK); _cacheBytes -= o?.buffer?.length || 0; _mediaCache.delete(oldestK);
+  }
+  _mediaCache.set(key, { ...val, ts: Date.now() }); _cacheBytes += size;
+}
+async function fetchMediaCached(item) {
+  const key = String(item?.storage?.messageId || item?.id || '');
+  const hit = key ? cacheGet(key) : null;
+  if (hit) return { buffer: hit.buffer, mimeType: hit.mimeType, fileName: hit.fileName, size: hit.size, cached: true };
+  const out = await fetchTelegramFileStream(item);
+  if (key && out?.buffer) cacheSet(key, out);
+  return out;
+}
+
 function sendBufferWithRange(req, res, buffer, { mimeType, name, inline }) {
   const total = buffer.length;
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Type', mimeType || 'application/octet-stream');
-  res.setHeader('Cache-Control', 'private, max-age=3600');
+  // Immutable content (id-scoped) -> aggressive caching for fast reopen/seek
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${encodeURIComponent(name || 'arquivo')}"`);
   const range = req.headers.range;
   if (range) {
@@ -336,14 +371,14 @@ function sendBufferWithRange(req, res, buffer, { mimeType, name, inline }) {
 app.get('/api/media/:id/file', authRequired, asyncHandler(async (req, res) => {
   const item = await getMediaById(req.user.id, req.params.id);
   if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
-  const { buffer, mimeType } = await fetchTelegramFileStream(item);
+  const { buffer, mimeType } = await fetchMediaCached(item);
   sendBufferWithRange(req, res, buffer, { mimeType: mimeType || item.mimeType, name: item.name, inline: true });
 }));
 
 app.get('/api/media/:id/download', authRequired, asyncHandler(async (req, res) => {
   const item = await getMediaById(req.user.id, req.params.id);
   if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
-  const { buffer, mimeType } = await fetchTelegramFileStream(item);
+  const { buffer, mimeType } = await fetchMediaCached(item);
   sendBufferWithRange(req, res, buffer, { mimeType: mimeType || item.mimeType, name: item.name, inline: false });
 }));
 

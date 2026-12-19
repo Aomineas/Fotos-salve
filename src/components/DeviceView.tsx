@@ -234,7 +234,7 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
               <article key={e.id} className={`device-card ${isSynced ? 'is-synced' : 'is-pending'}`}>
                 <div className="device-thumb" onClick={() => { if (cloud) onOpenCloud(cloud); }} role={cloud ? 'button' : undefined}>
                   {e.kind === 'photo' ? (
-                    url ? <img src={url} alt={e.name} loading="lazy" /> : <div className="device-thumb-fallback">🖼️</div>
+                    url ? <img src={url} alt={e.name} loading="lazy" decoding="async" /> : <div className="device-thumb-fallback">🖼️</div>
                   ) : (
                     url ? <video src={url} muted preload="metadata" /> : <div className="device-thumb-fallback">🎬</div>
                   )}

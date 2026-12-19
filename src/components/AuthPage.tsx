@@ -184,7 +184,10 @@ export function AuthPage({ onAuthenticated }: Props) {
       if (err?.code === 'USER_CANCELLED' || /cancel/i.test(String(msg))) {
         // usuário cancelou
       } else {
-        setError(String(msg || 'Não foi possível entrar com o Google.'));
+        const isNet = /failed to fetch|network request failed|conexão|conexao|timeout|load failed|aborted|networkerror/i.test(String(msg));
+        setError(isNet
+          ? 'Falha de conexão com o servidor. Verifique sua internet; se estiver ok, o servidor pode estar iniciando (aguarde ~30s) e tente de novo.'
+          : String(msg || 'Não foi possível entrar com o Google.'));
       }
     } finally { setGoogleLoading(false); }
   }

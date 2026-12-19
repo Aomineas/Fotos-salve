@@ -31,7 +31,7 @@ function Card({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => void;
       <div className="media-thumb">
         {!broken ? (
           item.kind === 'photo' ? (
-            <img src={src} alt={item.fileName} loading="lazy" onError={() => setBroken(true)} />
+            <img src={src} alt={item.fileName} loading="lazy" decoding="async" onError={() => setBroken(true)} />
           ) : (
             <video src={src} muted preload="metadata" onError={() => setBroken(true)} />
           )

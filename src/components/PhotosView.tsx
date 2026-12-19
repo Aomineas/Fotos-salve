@@ -47,7 +47,7 @@ function PhotoCard({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => 
   return (
     <article className="media-card photo-card" onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e)=>(e.key==='Enter'||e.key===' ')&&onOpen()}>
       <div className="media-thumb">
-        {!broken ? <img src={src} alt={item.fileName} loading="lazy" onError={()=>setBroken(true)} /> : <div className="media-thumb-fallback photo-fallback"><span className="media-thumb-icon">▣</span></div>}
+        {!broken ? <img src={src} alt={item.fileName} loading="lazy" decoding="async" onError={()=>setBroken(true)} /> : <div className="media-thumb-fallback photo-fallback"><span className="media-thumb-icon">▣</span></div>}
         <div className="media-card-overlay">
           <button className="card-action" onClick={(e)=>{e.stopPropagation(); onDelete();}} aria-label="Apagar" title="Apagar">🗑</button>
         </div>
