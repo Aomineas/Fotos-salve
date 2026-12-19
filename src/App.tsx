@@ -28,6 +28,7 @@ export function App() {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [stats, setStats] = useState<Stats>(emptyStats);
   const [storageReady, setStorageReady] = useState(true);
+  const [dbPersistent, setDbPersistent] = useState(true);
   const [quota, setQuota] = useState<{ limitBytes:number; usedBytes:number; remainingBytes:number; percent:number } | null>(null);
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [view, setView] = useState<View>('home');
@@ -99,6 +100,8 @@ export function App() {
       setStats(st);
       const ready = (statsRes as any)?.storageReady ?? (mediaRes as any)?.storageReady;
       if (ready !== undefined) setStorageReady(!!ready);
+      const persistent = (statsRes as any)?.persistent;
+      if (persistent !== undefined) setDbPersistent(!!persistent);
       const q = (statsRes as any)?.quota;
       if (q) setQuota(q);
       else {
@@ -340,6 +343,11 @@ export function App() {
         onTouchEnd={onTouchEndMain}
         onTouchCancel={() => { pullingRef.current = false; setPullY(0); }}
       >
+        {!dbPersistent && (
+          <div style={{margin:'10px 12px 0', padding:'10px 12px', borderRadius:10, background:'#3a1216', color:'#ffd7d7', border:'1px solid #a33', fontSize:13, lineHeight:1.35}}>
+            ⚠️ Atenção: o servidor está sem banco persistente (DATABASE_URL). As fotos podem sumir em reinícios/deploys. Configure o DATABASE_URL no Render e faça redeploy.
+          </div>
+        )}
         <div className={`pull-refresh ${pullY > 0 || refreshing ? 'visible' : ''}`} style={{ height: `${refreshing ? 56 : pullY}px` }} aria-hidden={!refreshing && pullY <= 0}>
           <div className={`pull-refresh-inner ${pullY >= 62 ? 'ready' : ''} ${refreshing ? 'loading' : ''}`}>
             <span className="pull-refresh-spinner" />
