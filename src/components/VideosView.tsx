@@ -7,7 +7,9 @@ interface Props { items: MediaItem[]; loading: boolean; onOpen: (i: MediaItem) =
 function fmtBytes(b: number) { if (!b) return '0 B'; const k=1024,s=['B','KB','MB','GB']; const i=Math.floor(Math.log(b)/Math.log(k)); return `${(b/Math.pow(k,i)).toFixed(1)} ${s[i]}`; }
 
 export function VideosView({ items, loading, onOpen, onDelete, onUpload, search }: Props) {
-  const videos = items.filter(i => i.kind === 'video').filter(i => !search.trim() || i.fileName.toLowerCase().includes(search.toLowerCase()));
+  const safe = (items || []).filter((i): i is MediaItem => !!i && !!(i as any).id);
+  const q = (search || '').trim().toLowerCase();
+  const videos = safe.filter(i => i.kind === 'video').filter(i => !q || (i.fileName || '').toLowerCase().includes(q));
   return (
     <div className="page-wrap">
       <div className="page-header">

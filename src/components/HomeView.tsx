@@ -83,7 +83,8 @@ function Skeleton() {
 export function HomeView({ items, loading, onOpen, onDelete, onNavigatePhotos, onNavigateVideos, onUpload, onOpenUpload, search = '' }: Props) {
   const triggerUpload = onOpenUpload || onUpload || (() => {});
   const q = (search || '').trim().toLowerCase();
-  const filtered = q ? items.filter(i => i.fileName.toLowerCase().includes(q)) : items;
+  const safe = (items || []).filter((i): i is MediaItem => !!i && !!(i as any).id);
+  const filtered = q ? safe.filter(i => ((i.fileName || '') as string).toLowerCase().includes(q)) : safe;
   const photos = filtered.filter(i => i.kind === 'photo').slice(0, 10);
   const videos = filtered.filter(i => i.kind === 'video').slice(0, 8);
   const recent = filtered.slice(0, 12);

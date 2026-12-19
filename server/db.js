@@ -44,13 +44,16 @@ let initPromise = null;
 function getPool() {
   if (!DATABASE_URL) return null;
   if (!PgPool) {
-    console.warn('[db] DATABASE_URL definida, mas pacote "pg" não está instalado. Usando JSON local.');
-    return null;
+    // Nunca cair silenciosamente para JSON quando DATABASE_URL está configurada (evita perda de dados em ambiente efêmero).
+    throw new Error('[db] DATABASE_URL definida, mas o pacote "pg" não está instalado. Instale "pg". Recusando fallback para JSON local.');
   }
   if (!pool) {
     pool = new PgPool({
       connectionString: DATABASE_URL,
       ssl: DATABASE_URL.includes('localhost') || DATABASE_URL.includes('127.0.0.1') ? false : { rejectUnauthorized: false },
+      max: 5,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
     });
     pool.on('error', (err) => console.error('[db] pool error', err?.message || err));
   }
@@ -60,10 +63,18 @@ function getPool() {
 export function isUsingPostgres() { return !!getPool(); }
 
 export async function initDb() {
+  const hasDbUrl = !!String(DATABASE_URL || '').trim();
   const p = getPool();
-  if (p) await initPg();
-  else ensure();
-  return { mode: p ? 'postgres' : 'json-local' };
+  if (p) {
+    await initPg();
+    return { mode: 'postgres' };
+  }
+  if (hasDbUrl) {
+    // Defesa extra: com DATABASE_URL definida, nunca operar em JSON local.
+    throw new Error('[db] DATABASE_URL está definida, mas o PostgreSQL não inicializou. Recusando fallback para JSON local para evitar perda de dados.');
+  }
+  ensure();
+  return { mode: 'json-local' };
 }
 
 async function initPg() {
@@ -167,9 +178,9 @@ export async function updateUser(id, patch) {
 
 export async function listMedia(userId) {
   const p = getPool();
-  if (p) { await initPg(); const { rows } = await p.query('SELECT * FROM media WHERE user_id=$1 ORDER BY created_at DESC', [userId]); return rows.map(rowToMedia); }
+  if (p) { await initPg(); const { rows } = await p.query('SELECT * FROM media WHERE user_id=$1 ORDER BY created_at DESC', [userId]); return rows.map(rowToMedia).filter(m => m && m.id); }
   const db = load();
-  return db.media.filter(m => m.userId === userId).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return (db.media || []).map(rowToMedia).filter(m => m && m.id && m.userId === userId).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }
 export async function getMediaById(userId, id) {
   const p = getPool();

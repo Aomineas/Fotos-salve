@@ -51,7 +51,7 @@ export function App() {
   const notify = useCallback((type: Toast['type'], message: string) => {
     const t = toast(type, message);
     setToasts(p => [...p, t]);
-    window.setTimeout(() => setToasts(p => p.filter(x => x.id !== t.id)), 3800);
+    window.setTimeout(() => setToasts(p => p.filter(x => x && x.id !== t.id)), 3800);
   }, []);
 
   useEffect(() => {
@@ -93,7 +93,8 @@ export function App() {
         api.listMedia(),
         api.stats().catch(() => null as any),
       ]);
-      setItems(mediaRes.items || []);
+      const safeItems = Array.isArray(mediaRes?.items) ? mediaRes.items.filter((x: any) => x && x.id) : [];
+      setItems(safeItems as any);
       const st = (statsRes as any)?.stats || (statsRes as any) || (mediaRes as any).stats || emptyStats;
       setStats(st);
       const ready = (statsRes as any)?.storageReady ?? (mediaRes as any)?.storageReady;
@@ -227,8 +228,9 @@ export function App() {
       const ok = await refreshMedia({ silent: true });
       if (!ok) {
         setItems(prev => {
-          const seen = new Set(prev.map(p => p.id));
-          return [...uploaded.filter(u => !seen.has(u.id)), ...prev].sort((a, b) => +new Date((b as any).createdAt || (b as any).dateUploaded || 0) - +new Date((a as any).createdAt || (a as any).dateUploaded || 0));
+          const safePrev = (prev || []).filter((p: any) => p && p.id);
+          const seen = new Set(safePrev.map((p: any) => p.id));
+          return [...(uploaded || []).filter((u: any) => u && u.id && !seen.has(u.id)), ...safePrev].sort((a: any, b: any) => +new Date((b as any).createdAt || (b as any).dateUploaded || 0) - +new Date((a as any).createdAt || (a as any).dateUploaded || 0));
         });
       }
     }
@@ -242,7 +244,7 @@ export function App() {
     if (!confirm(`Apagar "${item.fileName}"? Essa ação não pode ser desfeita.`)) return;
     try {
       await api.deleteMedia(item.id);
-      setItems(prev => prev.filter(i => i.id !== item.id));
+      setItems(prev => prev.filter(i => i && i.id !== item.id));
       setStats(prev => {
         const isPhoto = item.kind === 'photo';
         const bytes = item.size || 0;
@@ -261,8 +263,9 @@ export function App() {
   };
 
   const viewerList = useMemo(() => {
+    const safe = (items || []).filter((i: any) => i && i.id);
     const q = search.trim().toLowerCase();
-    const filtered = q ? items.filter(i => i.fileName.toLowerCase().includes(q)) : items;
+    const filtered = q ? safe.filter(i => (i.fileName || '').toLowerCase().includes(q)) : safe;
     if (view === 'photos') return filtered.filter(i => i.kind === 'photo');
     if (view === 'videos') return filtered.filter(i => i.kind === 'video');
     return filtered;
@@ -271,7 +274,7 @@ export function App() {
   const openViewer = (item: MediaItem) => setViewerItem(item);
   const navViewer = (dir: -1 | 1) => {
     if (!viewerItem) return;
-    const idx = viewerList.findIndex(i => i.id === viewerItem.id);
+    const idx = viewerList.findIndex(i => i && i.id === viewerItem.id);
     if (idx < 0) return;
     const next = viewerList[idx + dir];
     if (next) setViewerItem(next);

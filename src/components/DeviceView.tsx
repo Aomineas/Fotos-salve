@@ -32,8 +32,9 @@ function loadIndex(): LocalEntry[] {
 function saveIndex(entries: LocalEntry[]) { try { localStorage.setItem(LS_KEY, JSON.stringify(entries.slice(0, 5000))); } catch {} }
 
 export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCloud, search, quota }: Props) {
+  const safeCloud = (cloudItems || []).filter((i): i is MediaItem => !!i && !!(i as any).id);
   const limitBytes = quota?.limitBytes || (50 * 1024 * 1024 * 1024);
-  const usedBytes = quota?.usedBytes ?? cloudItems.reduce((a, i:any) => a + (Number(i.size)||0), 0);
+  const usedBytes = quota?.usedBytes ?? safeCloud.reduce((a, i: any) => a + (Number(i?.size) || 0), 0);
   const percent = Math.min(100, limitBytes > 0 ? (usedBytes / limitBytes) * 100 : 0);
   const barColor = percent >= 90 ? '#ff6b6b' : percent >= 75 ? '#ffb86b' : '#5b86e5';
   const [entries, setEntries] = useState<LocalEntry[]>(() => loadIndex());
@@ -50,23 +51,33 @@ export function DeviceView({ cloudItems, onUploadFiles, onOpenCloud, onRefreshCl
 
   const cloudBySig = useMemo(() => {
     const m = new Map<string, MediaItem>();
-    for (const it of cloudItems) m.set(sig(mediaName(it), Number(it.size)||0), it);
+    for (const it of safeCloud) {
+      if (!it) continue;
+      m.set(sig(mediaName(it), Number((it as any).size) || 0), it);
+    }
     return m;
-  }, [cloudItems]);
+  }, [safeCloud]);
   const cloudByName = useMemo(() => {
     const m = new Map<string, MediaItem>();
-    for (const it of cloudItems) { const k = normName(mediaName(it)); if (!m.has(k)) m.set(k, it); }
+    for (const it of safeCloud) {
+      if (!it) continue;
+      const k = normName(mediaName(it));
+      if (k && !m.has(k)) m.set(k, it);
+    }
     return m;
-  }, [cloudItems]);
+  }, [safeCloud]);
 
   function matchCloud(e: LocalEntry): MediaItem | undefined {
+    if (!e) return undefined;
     return cloudBySig.get(sig(e.name, e.size)) || cloudByName.get(normName(e.name));
   }
 
-  const enriched = useMemo(() => entries.map(e => ({ ...e, cloud: matchCloud(e) })), [entries, cloudBySig, cloudByName]);
-  const q = search.trim().toLowerCase();
+  const enriched = useMemo(() => (entries || []).filter(Boolean).map(e => ({ ...e, cloud: matchCloud(e) })), [entries, cloudBySig, cloudByName]);
+  const q = (search || '').trim().toLowerCase();
   const filtered = useMemo(() => enriched.filter(e => {
-    if (q && !e.name.toLowerCase().includes(q)) return false;
+    if (!e) return false;
+    const name = (e.name || '').toLowerCase();
+    if (q && !name.includes(q)) return false;
     if (filter === 'synced') return !!e.cloud;
     if (filter === 'pending') return !e.cloud;
     if (filter === 'photo') return e.kind === 'photo';

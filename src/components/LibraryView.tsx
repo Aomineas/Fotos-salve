@@ -8,8 +8,9 @@ function fmtBytes(b: number) { if (!b) return '0 B'; const k=1024,s=['B','KB','M
 
 export function LibraryView({ items, loading, onOpen, onDelete, onUpload, search }: Props) {
   const [filter, setFilter] = useState<'all'|'photo'|'video'>('all');
-  const q = search.trim().toLowerCase();
-  const filtered = items.filter(i => (filter === 'all' || i.kind === filter) && (!q || i.fileName.toLowerCase().includes(q)));
+  const q = (search || '').trim().toLowerCase();
+  const safe = (items || []).filter((i): i is MediaItem => !!i && !!(i as any).id);
+  const filtered = safe.filter(i => (filter === 'all' || i.kind === filter) && (!q || (i.fileName || '').toLowerCase().includes(q)));
 
   return (
     <div className="page-wrap">
@@ -18,7 +19,7 @@ export function LibraryView({ items, loading, onOpen, onDelete, onUpload, search
           <div>
             <p className="page-kicker">Tudo em um só lugar</p>
             <h1>Biblioteca</h1>
-            <p className="page-sub">{filtered.length} item(ns) • {fmtBytes(filtered.reduce((a,i)=>a+i.size,0))} no total.</p>
+            <p className="page-sub">{filtered.length} item(ns) • {fmtBytes(filtered.reduce((a,i)=>a+(Number(i?.size)||0),0))} no total.</p>
           </div>
           <div className="filter-chips">
             <button className={`chip ${filter==='all'?'active':''}`} onClick={()=>setFilter('all')}>Tudo</button>
