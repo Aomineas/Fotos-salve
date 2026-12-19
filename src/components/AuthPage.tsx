@@ -97,20 +97,33 @@ export function AuthPage({ onAuthenticated }: Props) {
 
         // Web: Google Identity Services (botão)
         await loadGoogleScript();
-        if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
-        googleBtnRef.current.innerHTML = '';
-        const width = Math.min(360, Math.max(240, googleBtnRef.current.clientWidth || 320));
-        try {
-          window.google.accounts.id.renderButton(googleBtnRef.current, {
-            type: 'standard', theme: 'outline', size: 'large', shape: 'pill',
-            text: mode === 'register' ? 'signup_with' : 'signin_with',
-            logo_alignment: 'left', width,
-          });
-        } catch (e) {
-          console.error('Erro ao renderizar botão Google:', e);
-        }
+        if (cancelled || !window.google?.accounts?.id) return;
+        window.google.accounts.id.initialize({
+          client_id: id,
+          callback: async (resp: any) => {
+            const credential = resp?.credential;
+            if (!credential) { setError('O Google não retornou a credencial. Tente novamente.'); return; }
+            setGoogleLoading(true); setError(null);
+            try {
+              const r = await api.googleLogin(credential);
+              setToken(r.token);
+              onAuthenticated(r.user);
+            } catch (err: any) {
+              const rawMsg = err?.message || err?.errorMessage || (typeof err === 'string' ? err : '');
+              const msg = typeof rawMsg === 'string' && rawMsg ? rawMsg : JSON.stringify(err);
+              const isNet = /failed to fetch|network request failed|conexão|conexao|timeout|load failed|aborted|networkerror/i.test(String(msg));
+              setError(isNet
+                ? 'Falha de conexão com o servidor. Verifique sua internet; se estiver ok, o servidor pode estar iniciando (aguarde ~30s) e tente de novo.'
+                : String(msg || 'Não foi possível entrar com o Google.'));
+            } finally { setGoogleLoading(false); }
+          },
+          ux_mode: 'popup',
+          auto_select: false,
+          context: 'signin',
+        });
+        setGoogleReady(true);
       } catch {
-        // Último recurso: tenta mostrar Google nativo com ID padrão
+        // último recurso: tenta mostrar Google nativo com ID padrão
         if (!cancelled && native) {
           setGoogleClientId(DEFAULT_GOOGLE_CLIENT_ID);
           try {
