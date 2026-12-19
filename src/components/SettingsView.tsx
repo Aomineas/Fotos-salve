@@ -140,6 +140,10 @@ export function SettingsView({ user, stats, onUserUpdate, onNotify, onLogout, on
             <li><span className="about-k">Vídeos</span><span className="about-v">{stats.videosCount}</span></li>
           </ul>
           <p className="about-note">Suas mídias são sincronizadas automaticamente para sua conta, para você acessar com segurança.</p>
+          <div className="about-links">
+            <a className="about-link" href="/privacy.html" target="_blank" rel="noreferrer">Política de Privacidade</a>
+            <a className="about-link" href="/terms.html" target="_blank" rel="noreferrer">Termos de Serviço</a>
+          </div>
           <div className="settings-actions" style={{ marginTop: 14 }}>
             <button type="button" className="btn-primary" onClick={handleCheckUpdate} disabled={checkingUpdate}>
               {checkingUpdate ? 'Verificando...' : 'Verificar atualização'}

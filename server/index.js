@@ -11,6 +11,8 @@ import { deleteTelegramMessage, fetchTelegramFileStream, getStorageStatus, isSto
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 const PORT = Number(process.env.PORT || 8787);
 const ADMIN_KEY = process.env.ADMIN_KEY || process.env.ADMIN_SETUP_KEY || '';
 const USER_QUOTA_BYTES = Number(process.env.USER_QUOTA_BYTES || (50 * 1024 * 1024 * 1024)); // 50 GB por usuário
@@ -23,8 +25,45 @@ async function getUserUsedBytes(userId) {
   } catch { return 0; }
 }
 
-app.use(cors());
+const ALLOW_ORIGINS = String(process.env.ALLOW_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const corsOptions = {
+  origin(origin, cb) {
+    if (!origin) return cb(null, true); // mobile apps / curl / same-origin
+    if (!ALLOW_ORIGINS.length) return cb(null, true); // default: allow (compat)
+    if (ALLOW_ORIGINS.includes(origin)) return cb(null, true);
+    return cb(null, false);
+  },
+  methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
+  allowedHeaders: ['Content-Type','Authorization','x-admin-key','x-setup-key'],
+};
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
+
+// Basic in-memory rate limit (per IP + route bucket)
+function createRateLimiter({ windowMs, max }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const ip = (req.ip || req.socket?.remoteAddress || 'unknown').toString();
+    const key = ip + '|' + (req.baseUrl || '') + '|' + (req.path || '');
+    let rec = hits.get(key);
+    if (!rec || (now - rec.start) > windowMs) { rec = { start: now, count: 0 }; hits.set(key, rec); }
+    rec.count += 1;
+    if (rec.count > max) {
+      const retry = Math.max(1, Math.ceil((rec.start + windowMs - now) / 1000));
+      res.set('Retry-After', String(retry));
+      return res.status(429).json({ error: 'Muitas tentativas. Aguarde um pouco e tente novamente.' });
+    }
+    // lazy cleanup occasionally
+    if (hits.size > 5000) {
+      for (const [k, v] of hits) { if ((now - v.start) > windowMs) hits.delete(k); }
+    }
+    next();
+  };
+}
+const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 40 });
+const actionLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString(), dbMode: isUsingPostgres() ? 'postgres' : 'json-local' }));
 
@@ -38,6 +77,12 @@ app.get('/api/public-config', (_req, res) => {
     googleClientId: ids[0] || '',
     googleEnabled: ids.length > 0,
   });
+});
+
+app.get('/download', (req, res) => {
+  const base = APP_APK_URL || `${req.protocol}://${req.get('host')}`;
+  const apkUrl = APP_APK_URL || `${base}/downloads/Fotos-Salve.apk`;
+  return res.redirect(302, apkUrl);
 });
 
 app.get('/api/app-version', (req, res) => {
@@ -106,7 +151,7 @@ function requireAdmin(req, res, next) {
 }
 
 // ---------- Auth ----------
-app.post('/api/auth/register', asyncHandler(async (req, res) => {
+app.post('/api/auth/register', authLimiter, asyncHandler(async (req, res) => {
   const { name, email, password } = req.body || {};
   if (!name || String(name).trim().length < 2) return res.status(400).json({ error: 'Informe seu nome.' });
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) return res.status(400).json({ error: 'E-mail inválido.' });
@@ -117,7 +162,7 @@ app.post('/api/auth/register', asyncHandler(async (req, res) => {
   res.status(201).json({ token, user: publicUser(user) });
 }));
 
-app.post('/api/auth/login', asyncHandler(async (req, res) => {
+app.post('/api/auth/login', authLimiter, asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
   const user = await getUserByEmail(String(email || '').trim().toLowerCase());
   if (!user || !user.passwordHash) {
@@ -129,7 +174,7 @@ app.post('/api/auth/login', asyncHandler(async (req, res) => {
   res.json({ token: signToken(user), user: publicUser(user) });
 }));
 
-app.post('/api/auth/google', asyncHandler(async (req, res) => {
+app.post('/api/auth/google', authLimiter, asyncHandler(async (req, res) => {
   const { credential } = req.body || {};
   if (!credential) return res.status(400).json({ error: 'Credencial do Google ausente.' });
   const g = await verifyGoogleCredential(credential);
@@ -233,7 +278,7 @@ app.get('/api/media', authRequired, asyncHandler(async (req, res) => {
   res.json({ items: kind ? items.filter(i => i.kind === kind) : items });
 }));
 
-app.post('/api/media/upload', authRequired, upload.single('file'), asyncHandler(async (req, res) => {
+app.post('/api/media/upload', actionLimiter, authRequired, upload.single('file'), asyncHandler(async (req, res) => {
   if (!(await isStorageReady())) return res.status(503).json({ error: 'Armazenamento temporariamente indisponível. Tente novamente em instantes.' });
   if (!req.file) return res.status(400).json({ error: 'Nenhum arquivo enviado.' });
   const used = await getUserUsedBytes(req.user.id);

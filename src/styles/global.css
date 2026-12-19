@@ -1060,6 +1060,14 @@ a { color: inherit; text-decoration: none; }
 .auth-sky .auth-error{background:#fff1f1;border:1px solid #ffd0d0;color:#c03939;}
 .auth-trust{margin-top:18px;font-size:.82rem;color:#5f7a9f;display:flex;align-items:center;gap:8px;}
 .trust-dot{width:8px;height:8px;border-radius:50%;background:#3dcf93;box-shadow:0 0 0 4px rgba(61,207,147,.15);flex-shrink:0;}
+.auth-legal{margin-top:10px;font-size:.78rem;color:#6f86a8;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.auth-legal-link{color:#4f6fe8;text-decoration:none;font-weight:600;}
+.auth-legal-link:hover{text-decoration:underline;}
+.auth-legal-sep{color:#9aacc8;}
+.about-note{margin-top:14px;color:#60748f;font-size:.9rem;line-height:1.55;}
+.about-links{margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;}
+.about-link{color:var(--primary);text-decoration:none;font-weight:600;font-size:.9rem;}
+.about-link:hover{text-decoration:underline;}
 @media (max-width: 860px){
   .auth-sky-shell{grid-template-columns:1fr;gap:10px;max-width:560px;}
   .auth-sky-brand{text-align:center;padding:10px 10px 0;}

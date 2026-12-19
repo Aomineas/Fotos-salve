@@ -245,6 +245,11 @@ export function AuthPage({ onAuthenticated }: Props) {
           </div>
 
           <p className="auth-trust"><span className="trust-dot" /> Suas mídias ficam salvas na sua conta, com sincronização automática.</p>
+          <p className="auth-legal">
+            <a className="auth-legal-link" href="/privacy.html" target="_blank" rel="noreferrer">Privacidade</a>
+            <span className="auth-legal-sep">•</span>
+            <a className="auth-legal-link" href="/terms.html" target="_blank" rel="noreferrer">Termos</a>
+          </p>
         </div>
       </div>
     </div>
