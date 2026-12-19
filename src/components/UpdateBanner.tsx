@@ -3,10 +3,14 @@ import { checkForUpdate, dismissVersion, APP_VERSION, type UpdateInfo } from '..
 
 interface Props {
   manual?: UpdateInfo | null;
+  manualInfo?: UpdateInfo | null;
   onManualClose?: () => void;
+  onManualHandled?: () => void;
 }
 
-export function UpdateBanner({ manual = null, onManualClose }: Props) {
+export function UpdateBanner({ manual = null, manualInfo = null, onManualClose, onManualHandled }: Props) {
+  const manualTrigger = manualInfo ?? manual;
+  const closeManual = onManualHandled ?? onManualClose;
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [show, setShow] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -22,17 +26,16 @@ export function UpdateBanner({ manual = null, onManualClose }: Props) {
     return () => { dead = true; };
   }, []);
 
-  // manual trigger (from Settings "Verificar atualização")
   useEffect(() => {
-    if (manual) {
-      setInfo(manual);
+    if (manualTrigger) {
+      setInfo(manualTrigger);
       setShow(true);
       setDownloading(false);
     }
-  }, [manual]);
+  }, [manualTrigger]);
 
-  const active = show && (manual || info);
-  const current = manual || info;
+  const active = show && (manualTrigger || info);
+  const current = manualTrigger || info;
   if (!active || !current) return null;
 
   const onUpdate = () => {
@@ -46,15 +49,14 @@ export function UpdateBanner({ manual = null, onManualClose }: Props) {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    // fallback: navegação direta (WebView/Android baixa via DownloadManager)
     setTimeout(() => { window.location.href = url; }, 900);
     setTimeout(() => setDownloading(false), 8000);
   };
 
   const onDismiss = () => {
-    if (!current.required && !manual) dismissVersion(current.version);
+    if (!current.required && !manualTrigger) dismissVersion(current.version);
     setShow(false);
-    if (manual) onManualClose?.();
+    if (manualTrigger) closeManual?.();
   };
 
   return (
@@ -72,7 +74,7 @@ export function UpdateBanner({ manual = null, onManualClose }: Props) {
           </button>
           {!current.required && <button className="btn-soft" onClick={onDismiss} disabled={downloading}>Agora não</button>}
         </div>
-        <p className="update-hint">O download será feito pelo app. Ao terminar, toque na notificação/arquivo para instalar (permita “Instalar apps desconhecidos” se o Android pedir).</p>
+        <p className="update-hint">O download será feito pelo app. Ao terminar, toque na notificação/arquivo para instalar (permita "Instalar apps desconhecidos" se o Android pedir).</p>
       </div>
     </div>
   );

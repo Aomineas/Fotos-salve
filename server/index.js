@@ -71,8 +71,8 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, name: 'Fotos Salve', ts: new Date().toISOString(), dbMode, persistent, ...(persistent ? {} : { warning: 'Armazenamento NÃO persistente (json-local). Defina DATABASE_URL para não perder dados.' }) });
 });
 
-const APP_VERSION = String(process.env.APP_VERSION || '1.2.2');
-const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 5);
+const APP_VERSION = String(process.env.APP_VERSION || '1.2.3');
+const APP_VERSION_CODE = Number(process.env.APP_VERSION_CODE || 6);
 const APP_APK_URL = String(process.env.APP_APK_URL || '').trim(); // optional absolute override
 
 app.get('/api/public-config', (_req, res) => {
@@ -214,10 +214,25 @@ app.get('/api/auth/me', authRequired, asyncHandler(async (req, res) => {
 }));
 
 app.patch('/api/auth/profile', authRequired, asyncHandler(async (req, res) => {
-  const name = String(req.body?.name || '').trim();
-  if (!name) return res.status(400).json({ error: 'Nome inválido.' });
-  if (name.length > 60) return res.status(400).json({ error: 'Nome muito longo (máx. 60).' });
-  const updated = await updateUser(req.user.id, { name });
+  const body = req.body || {};
+  const patch = {};
+
+  if (body.name !== undefined) {
+    const name = String(body.name || '').trim();
+    if (!name) return res.status(400).json({ error: 'Nome inválido.' });
+    if (name.length > 60) return res.status(400).json({ error: 'Nome muito longo (máx. 60).' });
+    patch.name = name;
+  }
+
+  if (body.picture !== undefined) {
+    const pic = body.picture === null || body.picture === '' ? null : String(body.picture);
+    if (pic && !pic.startsWith('data:image/')) return res.status(400).json({ error: 'Formato de foto inválido.' });
+    if (pic && pic.length > 2_800_000) return res.status(400).json({ error: 'Foto muito grande (máx. 2MB).' });
+    patch.picture = pic;
+  }
+
+  if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nada para atualizar.' });
+  const updated = await updateUser(req.user.id, patch);
   if (!updated) return res.status(404).json({ error: 'Usuário não encontrado.' });
   res.json({ user: publicUser(updated) });
 }));

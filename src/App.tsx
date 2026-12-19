@@ -327,10 +327,6 @@ export function App() {
         search={search}
         onSearch={setSearch}
         onNavigate={(v) => setView(v)}
-        onOpenUpload={() => openUpload(view === 'videos' ? 'video' : 'photo')}
-        onLogout={handleLogout}
-        canInstall={!isStandalone}
-        onInstall={handleInstallApp}
         onRefresh={() => void handleRefresh()}
         refreshing={refreshing}
       />
