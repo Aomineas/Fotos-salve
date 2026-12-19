@@ -11,7 +11,6 @@ const items: { id: View; label: string; icon: string }[] = [
   { id: 'photos', label: 'Fotos', icon: 'photo' },
   { id: 'videos', label: 'Vídeos', icon: 'video' },
   { id: 'library', label: 'Biblioteca', icon: 'library' },
-  { id: 'device', label: 'Celular', icon: 'device' },
 ];
 
 function Icon({ name, active }: { name: string; active?: boolean }) {

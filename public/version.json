@@ -1,7 +1,8 @@
 {
-  "version": "1.4.0",
-  "versionCode": 8,
+  "version": "1.4.1",
+  "versionCode": 9,
   "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk",
-  "notes": "Prévia de vídeos (thumbnail), correção da tela Meu Celular, novos temas (dourado, roxo, vermelho, rosa, claro/escuro), barra real de armazenamento 50GB e nova splash animada ao abrir o app.",
-  "required": false
+  "notes": "Splash mais longa com animação do celular indo para a nuvem + remoção do botão Celular do menu inferior (estava com erro).",
+  "required": false,
+  "minSupportedCode": 1
 }

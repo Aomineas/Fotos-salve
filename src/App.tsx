@@ -27,6 +27,7 @@ interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; 
 export function App() {
   const [booting, setBooting] = useState(() => !!getToken());
   const [splashDone, setSplashDone] = useState(false);
+  const [splashHide, setSplashHide] = useState(false);
   const [theme, setTheme] = useState<ThemeId>(() => getStoredTheme());
   const [user, setUser] = useState<User | null>(null);
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -46,7 +47,11 @@ export function App() {
   const [isStandalone, setIsStandalone] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { applyTheme(theme); }, [theme]);
-  useEffect(() => { const t = window.setTimeout(() => setSplashDone(true), 1700); return () => window.clearTimeout(t); }, []);
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setSplashHide(true), 5200);
+    const t2 = window.setTimeout(() => setSplashDone(true), 5800);
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+  }, []);
   const handleThemeChange = useCallback((id: ThemeId) => { setTheme(id); applyTheme(id); }, []);
   const [pullY, setPullY] = useState(0);
   const [manualUpdate, setManualUpdate] = useState<UpdateInfo | null>(null);
@@ -328,7 +333,7 @@ export function App() {
 
   return (
     <div className="shell">
-      {!splashDone && <SplashScreen onDone={() => setSplashDone(true)} />}
+      {!splashDone && <SplashScreen hide={splashHide} />}
       <Topbar
         user={user}
         view={view}

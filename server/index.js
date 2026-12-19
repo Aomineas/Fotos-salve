@@ -39,6 +39,8 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
+// Downloads (APK) servidos fora de /public para não serem embutidos no bundle do app
+app.use('/downloads', express.static(path.join(__dirname, '..', 'downloads')));
 
 // Basic in-memory rate limit (per IP + route bucket)
 function createRateLimiter({ windowMs, max }) {
