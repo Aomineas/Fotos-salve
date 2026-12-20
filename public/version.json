@@ -1,8 +1,8 @@
 {
-  "version": "1.4.2",
-  "versionCode": 10,
+  "version": "1.5.0",
+  "versionCode": 11,
   "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk",
-  "notes": "Correção do pacote de instalação (APK assinado corretamente) + splash mais longa com animação celular→nuvem e menu inferior ajustado.",
+  "notes": "Novo layout estilo Google Fotos: feed de fotos por data, navegação simplificada (Fotos/Coleções/Perfil), Coleções com filtros e acesso ao celular, temas mais dinâmicos e animações aprimoradas.",
   "required": false,
   "minSupportedCode": 1
 }

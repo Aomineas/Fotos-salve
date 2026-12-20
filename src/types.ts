@@ -24,7 +24,7 @@ export interface Stats {
   storageReady?: boolean;
 }
 
-export type View = 'home' | 'photos' | 'videos' | 'library' | 'device' | 'settings';
+export type View = 'photos' | 'collections' | 'settings';
 
 export interface UploadState {
   isUploading: boolean;
