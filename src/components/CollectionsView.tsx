@@ -113,7 +113,7 @@ function CloudRow({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => v
         <p className="lib-sub"><span className={`kind-pill ${item.kind}`}>{isVideo ? 'Vídeo' : 'Foto'}</span><span>{fmtBytes(item.sizeBytes || 0)}</span><span>{new Date(item.createdAt).toLocaleDateString('pt-BR')}</span></p>
       </div>
       <div className="lib-actions">
-        <a className="icon-btn" href={api.mediaDownloadUrl(item.id)} download={item.fileName} title="Baixar" aria-label="Baixar" onClick={(e) => e.stopPropagation()}>
+        <a className="icon-btn" href={api.downloadUrl(item.id)} download={item.fileName} title="Baixar" aria-label="Baixar" onClick={(e) => e.stopPropagation()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 20h16"/></svg>
         </a>
         <button className="icon-btn danger" onClick={(e) => { e.stopPropagation(); onDelete(); }} title="Apagar" aria-label="Apagar">

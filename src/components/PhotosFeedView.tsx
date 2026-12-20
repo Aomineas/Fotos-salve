@@ -42,9 +42,9 @@ function MediaTile({ item, onOpen, onDelete }: { item: MediaItem; onOpen: () => 
         {broken ? (
           <div className="gf-tile-fallback"><span>{isVideo ? 'Vídeo' : 'Foto'}</span></div>
         ) : isVideo ? (
-          <video src={src} muted playsInline preload="metadata" onError={() => setBroken(true)} />
+          <video src={`${src}#t=0.15`} muted playsInline preload="metadata" onLoadedData={(e) => { try { e.currentTarget.currentTime = 0.15; } catch {} }} onError={() => setBroken(true)} />
         ) : (
-          <img src={src} alt={item.fileName || 'Foto'} loading="lazy" onError={() => setBroken(true)} />
+          <img src={src} alt={item.fileName || 'Foto'} loading="lazy" decoding="async" onError={() => setBroken(true)} />
         )}
         <div className="gf-tile-scrim" />
         {isVideo && (

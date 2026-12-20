@@ -2094,3 +2094,17 @@ body{background:var(--bg);}
 @media (min-width: 901px){.gf-feed{padding:18px 28px 40px;}}
 /* selection bar feel */
 .gf-select-toggle{background:transparent;}
+
+/* Fix: actual PhotosFeedView class names */
+.gf-tile-media > img, .gf-tile-media > video { width:100%; height:100%; object-fit:cover; display:block; transition:transform .35s ease, filter .35s ease; }
+.gf-tile:hover .gf-tile-media > img, .gf-tile:hover .gf-tile-media > video { transform:scale(1.04); filter:saturate(1.05); }
+.gf-tile-scrim{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.45) 0%,rgba(0,0,0,0) 50%);opacity:0;transition:opacity .22s ease;pointer-events:none;}
+.gf-tile:hover .gf-tile-scrim,.gf-tile:focus-visible .gf-tile-scrim{opacity:1;}
+.gf-tile-del{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.35);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(6px);opacity:0;transform:scale(.9);transition:all .18s ease;z-index:3;}
+.gf-tile:hover .gf-tile-del,.gf-tile:focus-visible .gf-tile-del{opacity:1;transform:scale(1);}
+.gf-tile-del:hover{background:rgba(220,70,70,.85);border-color:transparent;}
+.gf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:26px 10px 10px;background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));pointer-events:none;}
+.gf-tile-name{color:#fff;font-size:.68rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;text-shadow:0 1px 6px rgba(0,0,0,.5);opacity:.95;}
+/* theme card swatch visible */
+.theme-swatch{background-image: var(--swatch, none);}
+.theme-card .theme-swatch{box-shadow: inset 0 0 0 1px rgba(255,255,255,.25);}

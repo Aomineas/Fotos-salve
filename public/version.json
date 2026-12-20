@@ -1,8 +1,7 @@
 {
-  "version": "1.5.0",
-  "versionCode": 11,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk",
-  "notes": "Novo layout estilo Google Fotos: feed de fotos por data, navegação simplificada (Fotos/Coleções/Perfil), Coleções com filtros e acesso ao celular, temas mais dinâmicos e animações aprimoradas.",
-  "required": false,
-  "minSupportedCode": 1
+  "version": "1.5.1",
+  "versionCode": 12,
+  "notes": "Correção: Coleções abre normalmente, miniaturas de fotos e vídeos aparecem no feed e temas com visual corrigido. Layout estilo Google Fotos.",
+  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk",
+  "publishedAt": "2026-04-04T00:00:00.000Z"
 }
