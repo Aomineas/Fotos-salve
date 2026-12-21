@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { authRequired, hashPassword, publicUser, signToken, verifyPassword } from './auth.js';
 import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, getUserByGoogleId, insertMedia, listMedia, nowISO, uid, updateUser, isUsingPostgres, initDb } from './db.js';
 import { deleteTelegramMessage, fetchTelegramFileStream, getStorageStatus, isStorageReady, sendCode, confirmCode, confirmPassword, sendMedia, logoutStorage } from './telegram.js';
+import { makeVideoThumbJpeg } from './thumb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -332,6 +333,20 @@ app.post('/api/media/upload', actionLimiter, authRequired, upload.single('file')
   const kind = kindFromMime(req.file.mimetype);
   const name = safeName(req.file.originalname);
   const tg = await sendMedia({ fileBuffer: req.file.buffer, fileName: name, mimeType: req.file.mimetype, caption: name });
+
+  // Gera e salva miniatura de vídeo no storage (best-effort). Se ffmpeg não existir, segue sem thumb.
+  let thumb = null;
+  if (kind === 'video') {
+    try {
+      const thumbBuf = await makeVideoThumbJpeg(req.file.buffer, { seekSec: 1, width: 480, quality: 4 });
+      if (thumbBuf && thumbBuf.length > 512) {
+        const thumbName = `thumb-${name.replace(/\.[^.]+$/, '')}.jpg`.slice(0, 120) || 'thumb.jpg';
+        const tgThumb = await sendMedia({ fileBuffer: thumbBuf, fileName: thumbName, mimeType: 'image/jpeg', caption: `thumb:${name}` });
+        thumb = { messageId: tgThumb.messageId, fileId: tgThumb.fileId, mimeType: 'image/jpeg', name: thumbName, size: thumbBuf.length };
+      }
+    } catch (e) { console.warn('[upload] thumb video falhou:', e?.message || e); }
+  }
+
   const item = {
     id: uid('med_'),
     userId: req.user.id,
@@ -340,7 +355,7 @@ app.post('/api/media/upload', actionLimiter, authRequired, upload.single('file')
     mimeType: req.file.mimetype || 'application/octet-stream',
     size: req.file.size || 0,
     createdAt: nowISO(),
-    storage: { provider: 'cloud', messageId: tg.messageId, fileId: tg.fileId, fileUniqueId: tg.fileUniqueId || null, accessHash: tg.accessHash || null, fileReference: tg.fileReference || null, dcId: tg.dcId || null },
+    storage: { provider: 'cloud', messageId: tg.messageId, fileId: tg.fileId, fileUniqueId: tg.fileUniqueId || null, accessHash: tg.accessHash || null, fileReference: tg.fileReference || null, dcId: tg.dcId || null, ...(thumb ? { thumbMessageId: thumb.messageId, thumbFileId: thumb.fileId, thumbMimeType: thumb.mimeType, thumbName: thumb.name, thumbSize: thumb.size } : {}) },
   };
   await insertMedia(item);
   res.status(201).json({ item });
@@ -411,6 +426,19 @@ function sendBufferWithRange(req, res, buffer, { mimeType, name, inline }) {
   res.status(200).end(buffer);
 }
 
+
+app.get('/api/media/:id/thumb', authRequired, asyncHandler(async (req, res) => {
+  const item = await getMediaById(req.user.id, req.params.id);
+  if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
+  const thumbMessageId = item?.storage?.thumbMessageId;
+  if (!thumbMessageId) return res.status(404).json({ error: 'Miniatura não disponível.' });
+  const cacheKey = `thumb:${req.user.id}:${req.params.id}:${thumbMessageId}`;
+  const hit = cacheGet(cacheKey);
+  if (hit) return sendBufferWithRange(req, res, hit.buffer, { mimeType: hit.mimeType || 'image/jpeg', name: hit.fileName || `${item.name}.jpg`, inline: true });
+  const out = await fetchTelegramFileStream({ storage: { messageId: thumbMessageId } });
+  if (out?.buffer) cacheSet(cacheKey, { buffer: out.buffer, mimeType: out.mimeType || 'image/jpeg', fileName: out.fileName || `${item.name}.jpg`, size: out.size || out.buffer.length });
+  sendBufferWithRange(req, res, out.buffer, { mimeType: out.mimeType || 'image/jpeg', name: item.name || 'thumb.jpg', inline: true });
+}));
 app.get('/api/media/:id/file', authRequired, asyncHandler(async (req, res) => {
   const item = await getMediaById(req.user.id, req.params.id);
   if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
