@@ -1,9 +1,6 @@
 {
-  "version": "2.1.4",
-  "versionCode": 18,
-  "notes": "Novo: logo atualizada, animação de abertura com a logo, barra inferior flutuante mais baixa e topo ajustado. Correção da tela Perfil que podia ficar preta e correções de versão no Sobre o app.",
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.4-18",
-  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.4-18",
-  "required": false,
-  "publishedAt": "2026-12-21T19:25:00.000Z"
+  "version": "2.1.5",
+  "versionCode": 19,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.5-19",
+  "notes": "Atualiza\u00e7\u00e3o 2.1.5: download e instala\u00e7\u00e3o direto dentro do app, nova logo, anima\u00e7\u00e3o de abertura, barra inferior suspensa e corre\u00e7\u00f5es."
 }
