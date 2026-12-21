@@ -2,8 +2,8 @@
   "version": "2.1.0",
   "versionCode": 14,
   "notes": "Correções: prévias de vídeo mais confiáveis (thumbnail no servidor + fallback no app), carregamento de fotos mais rápido, contadores de armazenamento/itens corrigidos, nova barra inferior estilo Google Fotos com botão central de Backup e seleção de álbuns.",
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.0-14",
-  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.0-14",
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.0-14b",
+  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.0-14b",
   "required": false,
   "publishedAt": "2026-12-21T18:00:00.000Z"
 }
