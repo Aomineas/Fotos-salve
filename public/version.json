@@ -1,9 +1,9 @@
 {
-  "version": "2.1.1",
-  "versionCode": 15,
-  "notes": "Correções: versão exibida corretamente em \"Sobre o app\", nova barra inferior suspensa estilo Google Fotos com brilho na aba selecionada, logo atualizada no topo/ícone do app e melhorias visuais.",
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.1-15",
-  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.1-15",
+  "version": "2.1.2",
+  "versionCode": 16,
+  "notes": "Nova animação de inicialização (splash) com glow e brilho, além das melhorias da versão anterior.",
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.2-16",
+  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.2-16",
   "required": false,
-  "publishedAt": "2026-12-21T21:00:00.000Z"
+  "publishedAt": "2026-12-21T22:00:00.000Z"
 }
