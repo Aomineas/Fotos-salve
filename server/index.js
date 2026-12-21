@@ -41,7 +41,16 @@ app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
 // Downloads (APK) servidos fora de /public para não serem embutidos no bundle do app
-app.use('/downloads', express.static(path.join(__dirname, '..', 'downloads')));
+app.use('/downloads', express.static(path.join(__dirname, '..', 'downloads'), {
+  setHeaders(res, filePath) {
+    if (String(filePath).toLowerCase().endsWith('.apk')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      res.setHeader('Surrogate-Control', 'no-store');
+    }
+  }
+}));
 
 // Basic in-memory rate limit (per IP + route bucket)
 function createRateLimiter({ windowMs, max }) {
