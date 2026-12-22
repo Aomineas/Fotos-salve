@@ -235,7 +235,7 @@ export function AuthPage({ onAuthenticated }: Props) {
             <img src="/logo.svg" alt="Logo Fotos Salve" className="logo-mark" width={96} height={96} />
           </div>
           <p className="auth-brand-kicker">Suas memórias, sempre com você</p>
-          <h1 className="auth-brand-title">Fotos <span>Salve</span></h1>
+          <h1 className="auth-brand-title brand-name-glow">Fotos <span className="brand-name-rest">Salve</span></h1>
           <p className="auth-brand-sub">Guarde fotos e vídeos na nuvem com segurança e acesse de qualquer lugar.</p>
         </div>
 

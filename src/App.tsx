@@ -169,7 +169,7 @@ export function App() {
   };
 
   const handleDelete = async (item: MediaItem) => {
-    const ok = window.confirm(`Apagar "${item.fileName}"? Essa ação não pode ser desfeita.`);
+    const ok = window.confirm(`Apagar "${(item as any).fileName || item.name || 'arquivo'}"? Essa ação não pode ser desfeita.`);
     if (!ok) return;
     try {
       await api.removeMedia(item.id);
@@ -179,6 +179,21 @@ export function App() {
       notify('success', 'Arquivo apagado.');
     } catch (err: any) {
       notify('error', err?.message || 'Não foi possível apagar o arquivo.');
+    }
+  };
+
+  const handleDeleteMany = async (ids: string[]) => {
+    const unique = Array.from(new Set((ids || []).filter(Boolean))).slice(0, 50);
+    if (!unique.length) return;
+    try {
+      const r = await api.deleteMany(unique);
+      setItems(prev => prev.filter(x => x && !unique.includes(x.id)));
+      await refreshMedia({ silent: true });
+      if (viewerItem && unique.includes(viewerItem.id)) setViewerItem(null);
+      if (r.failed.length) notify('error', `${r.deleted} apagado(s), ${r.failed.length} falharam.`);
+      else notify('success', `${r.deleted} item(ns) apagado(s).`);
+    } catch (err: any) {
+      notify('error', err?.message || 'Não foi possível apagar os itens.');
     }
   };
 
@@ -236,7 +251,7 @@ export function App() {
       />
     );
     if (view === 'settings') return <SettingsView user={user} stats={stats} onUserUpdate={setUser} onNotify={notify} onLogout={handleLogout} onUpdateFound={(info) => setManualUpdate(info)} theme={theme} onThemeChange={handleThemeChange} />;
-    return <PhotosFeedView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onUpload={() => openUpload('photo')} search={search} quota={quota} />;
+    return <PhotosFeedView items={items} loading={loadingMedia} onOpen={openViewer} onDelete={handleDelete} onDeleteMany={handleDeleteMany} onUpload={() => openUpload('photo')} search={search} quota={quota} />;
   })();
 
   return (

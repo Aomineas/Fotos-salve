@@ -1322,31 +1322,34 @@ a { color: inherit; text-decoration: none; }
 .device-cloud-video{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#5a6d92;background:linear-gradient(180deg,#eef3ff,#dfe8fb)}
 .device-cloud-more{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#6c8cff,#9a7bff);color:#fff;font-size:1.3rem;font-weight:900}
 
-/* Brand glow (pisca-pisca) */
+/* Brand glow (pisca-pisca) - acompanha o tema */
 .brand-name-glow{
   position:relative;display:inline-block;
-  background: linear-gradient(90deg, #5b8cff 0%, #c084fc 18%, #60e0ff 36%, #a78bfa 54%, #7dd3fc 72%, #5b8cff 100%);
+  background: linear-gradient(90deg, var(--accent-2) 0%, #ffffff 18%, var(--accent) 36%, #ffffff 54%, var(--accent-2) 72%, var(--accent) 100%);
   background-size: 260% auto;
   -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-  animation: brandShimmer 2.2s linear infinite, brandFlicker 1.8s ease-in-out infinite;
-  filter: drop-shadow(0 0 10px rgba(108,140,255,.45));
+  animation: brandShimmer 2.4s linear infinite, brandFlicker 2s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 45%, transparent));
 }
 .brand-name-glow .brand-name-rest{
-  -webkit-text-fill-color: #7c8fb3; background: none; -webkit-background-clip: border-box; background-clip: border-box;
-  filter: none; animation: none; margin-left: 4px;
+  background: inherit; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color: transparent;
+  margin-left: 4px;
 }
 @keyframes brandShimmer{
   0%{background-position: 0% center;}
   100%{background-position: 260% center;}
 }
 @keyframes brandFlicker{
-  0%,100%{filter: drop-shadow(0 0 6px rgba(108,140,255,.25)) drop-shadow(0 0 18px rgba(167,139,250,.15)); opacity:1;}
-  10%{opacity:.92; filter: drop-shadow(0 0 14px rgba(167,139,250,.7)) drop-shadow(0 0 28px rgba(96,210,255,.35));}
-  12%{opacity:1;}
-  45%{filter: drop-shadow(0 0 16px rgba(96,210,255,.65)) drop-shadow(0 0 30px rgba(167,139,250,.35));}
-  55%{filter: drop-shadow(0 0 8px rgba(108,140,255,.35));}
-  72%{opacity:.95; filter: drop-shadow(0 0 18px rgba(192,132,252,.75)) drop-shadow(0 0 34px rgba(108,140,255,.3));}
-  74%{opacity:1;}
+  0%,100%{filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 30%, transparent)) drop-shadow(0 0 14px color-mix(in srgb, var(--accent-2) 18%, transparent)); opacity:1;}
+  35%{filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent-2) 70%, transparent)) drop-shadow(0 0 28px color-mix(in srgb, var(--accent) 35%, transparent)); opacity:.97;}
+  70%{filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 55%, transparent)); opacity:1;}
+}
+/* splash brand follows theme too */
+.splash-brand{
+  background: linear-gradient(90deg, var(--accent-2), #ffffff, var(--accent), #ffffff, var(--accent-2)) !important;
+  background-size: 260% auto !important;
+  -webkit-background-clip:text !important; background-clip:text !important; -webkit-text-fill-color:transparent !important; color:transparent !important;
+  animation:splashFadeUp .7s ease .2s both, brandShimmer 2.4s linear infinite, brandFlicker 2s ease-in-out infinite !important;
 }
 
 /* Profile hero (settings) */
@@ -2108,3 +2111,32 @@ body{background:var(--bg);}
 /* theme card swatch visible */
 .theme-swatch{background-image: var(--swatch, none);}
 .theme-card .theme-swatch{box-shadow: inset 0 0 0 1px rgba(255,255,255,.25);}
+
+/* === Site update: match app (selection + theme glow) === */
+.brand-name-glow{
+  background: linear-gradient(90deg, var(--accent-2) 0%, var(--accent) 20%, color-mix(in srgb, var(--accent-2) 70%, #fff) 40%, var(--accent) 60%, var(--accent-2) 80%, var(--accent) 100%) !important;
+  background-size: 260% auto !important;
+  -webkit-background-clip: text !important; -webkit-text-fill-color: transparent !important; background-clip: text !important;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 45%, transparent)) !important;
+}
+.brand-name-glow-hero{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:4px 0 6px;}
+.gf-select-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;margin:0 0 14px;border-radius:16px;background:color-mix(in srgb, var(--accent) 10%, var(--bg-elev));border:1px solid color-mix(in srgb, var(--accent) 28%, transparent);box-shadow:0 8px 24px rgba(0,0,0,.08);}
+.gf-select-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.gf-select-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.gf-select-count{font-weight:800;color:var(--text);}
+.gf-select-limit{font-size:.78rem;font-weight:700;color:#ffcf7a;}
+.gf-select-hint{margin:14px 4px 0;color:var(--muted);font-size:.82rem;text-align:center;}
+.gf-chip-select{margin-left:auto;}
+.btn-danger-soft{background:rgba(255,107,107,.10);color:#ffb0b0;border:1px solid rgba(255,107,107,.25);padding:10px 16px;border-radius:999px;font-weight:700;cursor:pointer;}
+.btn-danger-soft:hover:not(:disabled){background:rgba(255,107,107,.18);color:#ffd0d0;}
+.btn-danger-soft:disabled{opacity:.5;cursor:default;}
+.gf-tile.selecting{cursor:pointer;}
+.gf-tile.selected{outline:2px solid var(--accent);outline-offset:-2px;box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent), 0 10px 24px rgba(0,0,0,.18);}
+.gf-tile-check{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:999px;border:2px solid rgba(255,255,255,.92);background:rgba(0,0,0,.28);color:#fff;display:flex;align-items:center;justify-content:center;z-index:3;cursor:pointer;backdrop-filter:blur(4px);padding:0;}
+.gf-tile-check.checked{background:var(--accent);border-color:var(--accent);box-shadow:0 4px 12px color-mix(in srgb, var(--accent) 45%, transparent);}
+.gf-tile-selected-overlay{position:absolute;inset:0;background:color-mix(in srgb, var(--accent) 18%, transparent);pointer-events:none;}
+.gf-tile-del{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:999px;border:0;background:rgba(0,0,0,.42);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;z-index:3;backdrop-filter:blur(6px);}
+.gf-tile-del:hover{background:rgba(220,70,70,.88);}
+.gf-tile.selecting .gf-tile-del{display:none;}
+.splash-brand{filter:drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 35%, transparent));}
+@media (max-width: 700px){ .gf-select-bar{flex-direction:column;align-items:stretch;} .gf-select-actions{justify-content:space-between;} .brand-name-glow-hero{font-size:30px;} }

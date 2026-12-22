@@ -116,6 +116,15 @@ export const api = {
   },
 
   deleteMedia: (id: string) => request<{ ok: boolean }>(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  deleteMany: async (ids: string[]) => {
+    const unique = Array.from(new Set((ids || []).filter(Boolean))).slice(0, 50);
+    let deleted = 0; const failed: string[] = [];
+    for (const id of unique) {
+      try { await request<{ ok: boolean }>(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' }); deleted++; }
+      catch { failed.push(id); }
+    }
+    return { deleted, failed, total: unique.length };
+  },
 
   mediaFileUrl: (id: string) => {
     const token = getToken();
