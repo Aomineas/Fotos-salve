@@ -1,6 +1,6 @@
 {
-  "version": "2.1.6",
-  "versionCode": 20,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.6-20",
-  "notes": "Atualização 2.1.6: selecionar e apagar fotos (até 50 por vez), nome Fotos Salve brilhando conforme o tema, e melhorias gerais."
+  "version": "2.1.7",
+  "versionCode": 21,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.7-21",
+  "notes": "Atualização 2.1.7: correção no download/instalação da atualização dentro do app, seleção e exclusão de fotos (até 50) e nome Fotos Salve brilhando conforme o tema."
 }
