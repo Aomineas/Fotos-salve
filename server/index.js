@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { authRequired, hashPassword, publicUser, signToken, verifyPassword } from './auth.js';
-import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, getUserByGoogleId, insertMedia, listMedia, nowISO, uid, updateUser, isUsingPostgres, initDb, listAlbums, createAlbum, getAlbum, renameAlbum, deleteAlbum, addAlbumItems, removeAlbumItems, listAlbumMedia } from './db.js';
+import { createUser, deleteMedia, renameMedia, getMediaById, getStats, getUserByEmail, getUserByGoogleId, insertMedia, listMedia, nowISO, uid, updateUser, isUsingPostgres, initDb, listAlbums, createAlbum, getAlbum, renameAlbum, deleteAlbum, addAlbumItems, removeAlbumItems, listAlbumMedia } from './db.js';
 import { deleteTelegramMessage, fetchTelegramFileStream, getStorageStatus, isStorageReady, sendCode, confirmCode, confirmPassword, sendMedia, logoutStorage } from './telegram.js';
 import { makeVideoThumbJpeg } from './thumb.js';
 
@@ -471,6 +471,16 @@ app.delete('/api/media/:id', authRequired, asyncHandler(async (req, res) => {
   try { if (item.storage?.messageId) await deleteTelegramMessage(item.storage.messageId); } catch { /* ignore */ }
   await deleteMedia(req.user.id, req.params.id);
   res.json({ ok: true });
+}));
+
+app.patch('/api/media/:id', authRequired, asyncHandler(async (req, res) => {
+  const item = await getMediaById(req.user.id, req.params.id);
+  if (!item) return res.status(404).json({ error: 'Arquivo não encontrado.' });
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Informe um nome.' });
+  const updated = await renameMedia(req.user.id, req.params.id, name);
+  if (!updated) return res.status(404).json({ error: 'Arquivo não encontrado.' });
+  res.json({ item: updated });
 }));
 
 // ---------- Albums ----------

@@ -239,6 +239,26 @@ export async function deleteMedia(userId, id) {
   if (db.media.length !== before) save(db);
   return db.media.length !== before;
 }
+
+export async function renameMedia(userId, id, fileName) {
+  const name = String(fileName || '').trim().slice(0, 120);
+  if (!name) return null;
+  const p = getPool();
+  if (p) {
+    await initPg();
+    const r = await p.query(
+      'UPDATE media SET file_name=$1 WHERE user_id=$2 AND id=$3 RETURNING id, user_id, kind, file_name, mime, size, tg_file_id, tg_file_unique_id, tg_chat_id, tg_message_id, created_at',
+      [name, userId, id]
+    );
+    return r.rowCount ? rowToMedia(r.rows[0]) : null;
+  }
+  const db = load();
+  const m = db.media.find(x => x.userId === userId && x.id === id);
+  if (!m) return null;
+  m.fileName = name;
+  save(db);
+  return m;
+}
 export async function getStats(userId) {
   const p = getPool();
   if (p) {

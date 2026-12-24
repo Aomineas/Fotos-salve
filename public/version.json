@@ -1,6 +1,7 @@
 {
   "version": "2.1.9",
-  "versionCode": 32,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-32",
-  "notes": "Atualizacao 2.1.9 (build 32): botao Album no painel inferior + criar/selecionar albuns + correcao do download da atualizacao."
+  "versionCode": 33,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-33",
+  "notes": "Correções: carregamento das fotos no seletor de álbum, menu ao segurar foto (adicionar/criar álbum, renomear, apagar, selecionar) e renomear foto.",
+  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-33"
 }
