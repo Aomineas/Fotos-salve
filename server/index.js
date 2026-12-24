@@ -40,17 +40,20 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
-// Downloads (APK) servidos fora de /public para não serem embutidos no bundle do app
-app.use('/downloads', express.static(path.join(__dirname, '..', 'downloads'), {
-  setHeaders(res, filePath) {
-    if (String(filePath).toLowerCase().endsWith('.apk')) {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
-      res.setHeader('Pragma', 'no-cache');
-      res.setHeader('Expires', '0');
-      res.setHeader('Surrogate-Control', 'no-store');
-    }
+// Downloads (APK) servidos fora de /public para n?o serem embutidos no bundle do app
+// IMPORTANTE: servir /public/downloads (onde o release ? publicado) ANTES do fallback /downloads.
+function apkHeaders(res, filePath) {
+  if (String(filePath).toLowerCase().endsWith('.apk')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="Fotos-Salve.apk"');
   }
-}));
+}
+app.use('/downloads', express.static(path.join(__dirname, '..', 'public', 'downloads'), { setHeaders: apkHeaders }));
+app.use('/downloads', express.static(path.join(__dirname, '..', 'downloads'), { setHeaders: apkHeaders }));
 
 // Basic in-memory rate limit (per IP + route bucket)
 function createRateLimiter({ windowMs, max }) {
