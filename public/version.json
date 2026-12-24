@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
-  "versionCode": 15,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=1.5.1-15",
-  "notes": "Atualização 1.5.1: correções e melhorias gerais."
+  "version": "2.1.8",
+  "versionCode": 28,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.8-28",
+  "notes": "Atualização 2.1.8: add-to-album button + fix build + glowing brand"
 }
