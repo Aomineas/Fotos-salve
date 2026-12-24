@@ -39,6 +39,10 @@ export function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [manualUpdate, setManualUpdate] = useState<UpdateInfo | null>(null);
+  const [albumModalOpen, setAlbumModalOpen] = useState(false);
+  const [albumName, setAlbumName] = useState('');
+  const [albumPicked, setAlbumPicked] = useState<Record<string, boolean>>({});
+  const [albumCreating, setAlbumCreating] = useState(false);
   const [pullY, setPullY] = useState(0);
   const mainRef = useRef<HTMLElement | null>(null);
   const touchStartYRef = useRef<number | null>(null);
@@ -143,6 +147,41 @@ export function App() {
   }, [loadMedia]);
 
   const openUpload = (kind: MediaKind) => { setUploadDefaultKind(kind); setUploadOpen(true); setUploadState(emptyUpload); };
+
+  const openCreateAlbum = () => {
+    setAlbumName('');
+    setAlbumPicked({});
+    setAlbumModalOpen(true);
+  };
+
+  const toggleAlbumPick = (id: string) => {
+    setAlbumPicked((prev) => {
+      const next = { ...prev };
+      if (next[id]) delete next[id]; else next[id] = true;
+      return next;
+    });
+  };
+
+  const submitCreateAlbum = async () => {
+    const name = albumName.trim();
+    if (!name) { pushToast('error', 'Digite um nome para o álbum.'); return; }
+    const ids = Object.keys(albumPicked);
+    if (ids.length === 0) { pushToast('error', 'Selecione pelo menos uma foto.'); return; }
+    setAlbumCreating(true);
+    try {
+      await api.createAlbum(name, ids);
+      setAlbumModalOpen(false);
+      setAlbumName('');
+      setAlbumPicked({});
+      pushToast('success', `Álbum "${name}" criado com ${ids.length} item(ns).`);
+      setView('collections');
+      await refreshAll(false);
+    } catch (e: any) {
+      pushToast('error', e?.message || 'Não foi possível criar o álbum.');
+    } finally {
+      setAlbumCreating(false);
+    }
+  };
 
   const handleUpload = async (files: File[], kind: MediaKind) => {
     if (!files.length) return;
@@ -268,8 +307,60 @@ export function App() {
         </div>
         {content}
       </main>
-      <BottomNav view={view} onNavigate={(v) => { setView(v); }} onOpenUpload={() => openUpload('photo')} />
+      <BottomNav view={view} onNavigate={(v) => { setView(v); }} onOpenUpload={() => openUpload('photo')} onCreateAlbum={openCreateAlbum} />
       <UploadModal isOpen={uploadOpen} onClose={() => { if (!uploadState.isUploading) setUploadOpen(false); }} onUpload={handleUpload} defaultKind={uploadDefaultKind} uploadState={uploadState} />
+      {albumModalOpen && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" onClick={() => { if (!albumCreating) setAlbumModalOpen(false); }}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760, width: 'min(96vw, 760px)' }}>
+            <div className="modal-head">
+              <div>
+                <h2 style={{ margin: 0 }}>Criar álbum</h2>
+                <p className="muted" style={{ margin: '4px 0 0' }}>Escolha as fotos que já estão aqui para montar o álbum.</p>
+              </div>
+              <button className="btn-ghost" onClick={() => { if (!albumCreating) setAlbumModalOpen(false); }}>Fechar</button>
+            </div>
+            <div style={{ padding: '0 16px 12px' }}>
+              <label style={{ display: 'block', fontSize: 13, color: '#6b7a83', marginBottom: 6 }}>Nome do álbum</label>
+              <input
+                value={albumName}
+                onChange={(e) => setAlbumName(e.target.value)}
+                placeholder="Ex.: Viagem, Família, Trabalho"
+                style={{ width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid rgba(0,0,0,.12)', background: 'transparent', color: 'inherit' }}
+                maxLength={60}
+              />
+              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span className="muted" style={{ fontSize: 13 }}>{Object.keys(albumPicked).length} selecionada(s)</span>
+                <span className="muted" style={{ fontSize: 12 }}>Toque nas fotos para selecionar</span>
+              </div>
+            </div>
+            <div style={{ padding: '0 16px 16px', maxHeight: '52vh', overflow: 'auto' }}>
+              {items.length === 0 ? (
+                <div className="muted" style={{ padding: 24, textAlign: 'center' }}>Você ainda não tem mídias. Envie algumas fotos primeiro.</div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 10 }}>
+                  {items.map((it) => {
+                    const sel = !!albumPicked[it.id];
+                    const thumb = it.thumbUrl || (it.kind === 'photo' ? (it.url || '') : '');
+                    return (
+                      <button key={it.id} onClick={() => toggleAlbumPick(it.id)} style={{ position: 'relative', padding: 0, border: sel ? '2px solid #4f8cff' : '2px solid transparent', borderRadius: 12, overflow: 'hidden', background: '#1a1f24', aspectRatio: '1/1', cursor: 'pointer' }} title={it.originalName}>
+                        {thumb ? <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" /> : <div style={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', color: '#9aa' }}>{it.kind === 'video' ? '🎬' : '🖼️'}</div>}
+                        {it.kind === 'video' && <span style={{ position: 'absolute', left: 6, bottom: 6, fontSize: 11, background: 'rgba(0,0,0,.55)', color: '#fff', padding: '2px 6px', borderRadius: 999 }}>Vídeo</span>}
+                        <span style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 999, border: '2px solid #fff', background: sel ? '#4f8cff' : 'rgba(0,0,0,.25)', display: 'grid', placeItems: 'center', color: '#fff', fontSize: 13, fontWeight: 700 }}>{sel ? '✓' : ''}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div style={{ padding: '12px 16px 16px', display: 'flex', justifyContent: 'flex-end', gap: 10, borderTop: '1px solid rgba(255,255,255,.06)' }}>
+              <button className="btn-ghost" onClick={() => { if (!albumCreating) setAlbumModalOpen(false); }} disabled={albumCreating}>Cancelar</button>
+              <button className="btn-primary" onClick={submitCreateAlbum} disabled={albumCreating || !albumName.trim() || Object.keys(albumPicked).length === 0}>
+                {albumCreating ? 'Criando...' : 'Criar álbum'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {viewerItem && (<MediaViewer item={viewerItem} items={viewerList} onClose={() => setViewerItem(null)} onPrev={() => navViewer(-1)} onNext={() => navViewer(1)} onDelete={handleDelete} />)}
       <UpdateBanner manualInfo={manualUpdate} onManualHandled={() => setManualUpdate(null)} />
       <ToastHost toasts={toasts} />

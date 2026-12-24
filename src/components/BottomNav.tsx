@@ -4,6 +4,7 @@ interface Props {
   view: View;
   onNavigate: (v: View) => void;
   onOpenUpload: () => void;
+  onCreateAlbum: () => void;
 }
 
 const items: { id: View; label: string; icon: 'photos' | 'collections' | 'settings' }[] = [
@@ -26,13 +27,15 @@ function Icon({ name, active }: { name: string; active?: boolean }) {
       return active
         ? <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12.8a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6Zm0 1.7c-3 0-5.5 1.7-6.3 4.2-.2.7.3 1.3 1 1.3h10.6c.7 0 1.2-.6 1-1.3-.8-2.5-3.3-4.2-6.3-4.2Z"/></svg>
         : <svg {...p}><path d="M12 12a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z"/><path d="M5.5 19.2c.7-2.6 3.2-4.2 6.5-4.2s5.8 1.6 6.5 4.2"/></svg>;
+    case 'album':
+      return <svg {...p}><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>;
     case 'upload':
       return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>;
     default: return null;
   }
 }
 
-export function BottomNav({ view, onNavigate, onOpenUpload }: Props) {
+export function BottomNav({ view, onNavigate, onOpenUpload, onCreateAlbum }: Props) {
   const nav = (id: View, label: string, icon: string) => {
     const active = view === id;
     return (
@@ -50,6 +53,10 @@ export function BottomNav({ view, onNavigate, onOpenUpload }: Props) {
       <button className="bn-upload" onClick={onOpenUpload} aria-label="Enviar mídia">
         <span className="bn-upload-inner"><Icon name="upload" /></span>
         <span className="bn-label">Enviar</span>
+      </button>
+      <button className="bn-item" onClick={onCreateAlbum} aria-label="Criar álbum">
+        <span className="bn-pill"><Icon name="album" /></span>
+        <span className="bn-label">Álbum</span>
       </button>
       {nav('settings', 'Perfil', 'settings')}
     </nav>
