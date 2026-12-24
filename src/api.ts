@@ -119,11 +119,17 @@ export const api = {
   deleteMany: async (ids: string[]) => {
     const unique = Array.from(new Set((ids || []).filter(Boolean))).slice(0, 50);
     let deleted = 0; const failed: string[] = [];
-    for (const id of unique) {
-      try { await request<{ ok: boolean }>(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' }); deleted++; }
-      catch { failed.push(id); }
+    // tenta rota em lote primeiro
+    try {
+      const r = await request<{ deleted: number; failed: string[]; total: number }>('/api/media/delete', { method: 'POST', body: JSON.stringify({ ids: unique }) });
+      return { deleted: r.deleted || 0, failed: r.failed || [], total: r.total || unique.length };
+    } catch {
+      for (const id of unique) {
+        try { await request<{ ok: boolean }>(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' }); deleted++; }
+        catch { failed.push(id); }
+      }
+      return { deleted, failed, total: unique.length };
     }
-    return { deleted, failed, total: unique.length };
   },
 
   mediaFileUrl: (id: string) => {
@@ -136,4 +142,13 @@ export const api = {
     const q = `token=${encodeURIComponent(token)}&bypass-tunnel-reminder=true`;
     return apiUrl(`/api/media/${encodeURIComponent(id)}/download?${q}`);
   },
+
+  // Albums
+  listAlbums: () => request<{ items: { id: string; name: string; createdAt: string; count: number; coverId?: string|null; coverKind?: string|null }[] }>('/api/albums'),
+  createAlbum: (name: string, itemIds: string[] = []) => request<{ album: any }>('/api/albums', { method: 'POST', body: JSON.stringify({ name, itemIds }) }),
+  getAlbum: (id: string) => request<{ album: any; items: MediaItem[] }>(`/api/albums/${encodeURIComponent(id)}`),
+  renameAlbum: (id: string, name: string) => request<{ album: any }>(`/api/albums/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deleteAlbum: (id: string) => request<{ ok: boolean }>(`/api/albums/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  addToAlbum: (id: string, itemIds: string[]) => request<{ ok: boolean; added: number }>(`/api/albums/${encodeURIComponent(id)}/items`, { method: 'POST', body: JSON.stringify({ itemIds }) }),
+  removeFromAlbum: (id: string, itemIds: string[]) => request<{ ok: boolean }>(`/api/albums/${encodeURIComponent(id)}/items/remove`, { method: 'POST', body: JSON.stringify({ itemIds }) }),
 };

@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { authRequired, hashPassword, publicUser, signToken, verifyPassword } from './auth.js';
-import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, getUserByGoogleId, insertMedia, listMedia, nowISO, uid, updateUser, isUsingPostgres, initDb } from './db.js';
+import { createUser, deleteMedia, getMediaById, getStats, getUserByEmail, getUserByGoogleId, insertMedia, listMedia, nowISO, uid, updateUser, isUsingPostgres, initDb, listAlbums, createAlbum, getAlbum, renameAlbum, deleteAlbum, addAlbumItems, removeAlbumItems, listAlbumMedia } from './db.js';
 import { deleteTelegramMessage, fetchTelegramFileStream, getStorageStatus, isStorageReady, sendCode, confirmCode, confirmPassword, sendMedia, logoutStorage } from './telegram.js';
 import { makeVideoThumbJpeg } from './thumb.js';
 
@@ -468,6 +468,58 @@ app.delete('/api/media/:id', authRequired, asyncHandler(async (req, res) => {
   try { if (item.storage?.messageId) await deleteTelegramMessage(item.storage.messageId); } catch { /* ignore */ }
   await deleteMedia(req.user.id, req.params.id);
   res.json({ ok: true });
+}));
+
+// ---------- Albums ----------
+app.get('/api/albums', authRequired, asyncHandler(async (req, res) => {
+  const items = await listAlbums(req.user.id);
+  res.json({ items });
+}));
+
+app.post('/api/albums', authRequired, asyncHandler(async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Nome do álbum é obrigatório.' });
+  if (name.length > 80) return res.status(400).json({ error: 'Nome muito longo (máx. 80).' });
+  const album = await createAlbum(req.user.id, name);
+  res.status(201).json({ album });
+}));
+
+app.get('/api/albums/:id', authRequired, asyncHandler(async (req, res) => {
+  const album = await getAlbum(req.user.id, req.params.id);
+  if (!album) return res.status(404).json({ error: 'Álbum não encontrado.' });
+  const items = await listAlbumMedia(req.user.id, req.params.id);
+  res.json({ album, items });
+}));
+
+app.patch('/api/albums/:id', authRequired, asyncHandler(async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Nome inválido.' });
+  if (name.length > 80) return res.status(400).json({ error: 'Nome muito longo (máx. 80).' });
+  const album = await renameAlbum(req.user.id, req.params.id, name);
+  if (!album) return res.status(404).json({ error: 'Álbum não encontrado.' });
+  res.json({ album });
+}));
+
+app.delete('/api/albums/:id', authRequired, asyncHandler(async (req, res) => {
+  const ok = await deleteAlbum(req.user.id, req.params.id);
+  if (!ok) return res.status(404).json({ error: 'Álbum não encontrado.' });
+  res.json({ ok: true });
+}));
+
+app.post('/api/albums/:id/items', authRequired, asyncHandler(async (req, res) => {
+  const ids = Array.isArray(req.body?.mediaIds) ? req.body.mediaIds : [];
+  if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos uma foto.' });
+  const result = await addAlbumItems(req.user.id, req.params.id, ids);
+  if (result?.error) return res.status(404).json({ error: result.error });
+  res.json({ ok: true, ...result });
+}));
+
+app.delete('/api/albums/:id/items', authRequired, asyncHandler(async (req, res) => {
+  const ids = Array.isArray(req.body?.mediaIds) ? req.body.mediaIds : [];
+  if (!ids.length) return res.status(400).json({ error: 'Nenhum item informado.' });
+  const result = await removeAlbumItems(req.user.id, req.params.id, ids);
+  if (result?.error) return res.status(404).json({ error: result.error });
+  res.json({ ok: true, ...result });
 }));
 
 // ---------- Admin setup page (hidden, for owner only) ----------

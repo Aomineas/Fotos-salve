@@ -87,6 +87,7 @@ export function PhotosFeedView({ items, loading, onOpen, onDelete, onDeleteMany,
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [albumBusy, setAlbumBusy] = useState(false);
   const q = (search || '').trim().toLowerCase();
   const safe = (items || []).filter((i): i is MediaItem => !!i && !!(i as any).id);
 
@@ -138,6 +139,40 @@ export function PhotosFeedView({ items, loading, onOpen, onDelete, onDeleteMany,
     try { await onDeleteMany?.(ids); clearSelection(); } finally { setBusy(false); }
   };
 
+  const addToAlbum = async () => {
+    const ids = Array.from(selected);
+    if (!ids.length || albumBusy) return;
+    setAlbumBusy(true);
+    try {
+      const r = await api.listAlbums();
+      const albums = (r.items || []) as { id: string; name: string; count: number }[];
+      let targetId = '';
+      if (albums.length === 0) {
+        const name = window.prompt('Você ainda não tem álbuns. Digite o nome do novo álbum:');
+        if (!name || !name.trim()) return;
+        const created = await api.createAlbum(name.trim(), ids);
+        window.alert(`Álbum criado e ${ids.length} item(ns) adicionados.`);
+        clearSelection();
+        return;
+      }
+      const menu = albums.map((a, i) => `${i + 1}. ${a.name} (${a.count})`).join('\n');
+      const pick = window.prompt(`Adicionar ${ids.length} item(ns) em qual álbum?\nDigite o número:\n\n${menu}\n\nOu digite um nome novo para criar:`);
+      if (!pick) return;
+      const idx = parseInt(pick, 10);
+      if (!Number.isNaN(idx) && idx >= 1 && idx <= albums.length) {
+        targetId = albums[idx - 1].id;
+        const res = await api.addToAlbum(targetId, ids);
+        window.alert(`${res.added || ids.length} item(ns) adicionados ao álbum "${albums[idx - 1].name}".`);
+      } else {
+        const created = await api.createAlbum(pick.trim(), ids);
+        window.alert(`Álbum "${pick.trim()}" criado com ${ids.length} item(ns).`);
+      }
+      clearSelection();
+    } catch (e: any) {
+      window.alert(e?.message || 'Falha ao adicionar ao álbum.');
+    } finally { setAlbumBusy(false); }
+  };
+
   return (
     <div className="page-wrap gf-page">
       <div className="gf-hero-row">
@@ -163,6 +198,9 @@ export function PhotosFeedView({ items, loading, onOpen, onDelete, onDeleteMany,
           </div>
           <div className="gf-select-actions">
             <button className="gf-chip" onClick={selectAll}>Selecionar tudo (até 50)</button>
+            <button className="gf-chip" disabled={selected.size === 0 || albumBusy} onClick={() => void addToAlbum()}>
+              {albumBusy ? 'Adicionando...' : 'Adicionar ao álbum'}
+            </button>
             <button className="btn-danger-soft" disabled={selected.size === 0 || busy} onClick={() => void deleteSelected()}>
               {busy ? 'Apagando...' : `Apagar (${selected.size})`}
             </button>

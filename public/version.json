@@ -1,6 +1,6 @@
 {
-  "version": "2.1.7",
-  "versionCode": 21,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.7-21",
-  "notes": "Atualização 2.1.7: correção no download/instalação da atualização dentro do app, seleção e exclusão de fotos (até 50) e nome Fotos Salve brilhando conforme o tema."
+  "version": "2.1.8",
+  "versionCode": 22,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.8-22",
+  "notes": "Atualização 2.1.8: novo recurso de Álbuns — crie álbuns, selecione fotos/vídeos e organize suas memórias. Também inclui melhorias na seleção de mídias."
 }
