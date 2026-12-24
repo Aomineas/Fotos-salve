@@ -1,6 +1,6 @@
 {
   "version": "2.1.9",
-  "versionCode": 30,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-30",
-  "notes": "Atualizacao 2.1.9 (build 30): botao Album + correcao instalacao/atualizacao."
+  "versionCode": 31,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-31",
+  "notes": "Atualizacao 2.1.9 (build 31): botao de atualizacao agora abre o download no navegador."
 }
