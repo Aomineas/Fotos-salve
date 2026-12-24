@@ -1,7 +1,7 @@
 {
-  "version": "2.1.9",
-  "versionCode": 33,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-33",
-  "notes": "Correções: carregamento das fotos no seletor de álbum, menu ao segurar foto (adicionar/criar álbum, renomear, apagar, selecionar) e renomear foto.",
-  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-33"
+  "version": "2.1.10",
+  "versionCode": 34,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.10-34",
+  "notes": "Correcoes: fotos permanecem no album (persistencia no criar+adicionar), cache de midia para carregamento rapido, e melhorias de desempenho/navegacao.",
+  "downloadUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.10-34"
 }

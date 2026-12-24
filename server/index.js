@@ -493,8 +493,13 @@ app.post('/api/albums', authRequired, asyncHandler(async (req, res) => {
   const name = String(req.body?.name || '').trim();
   if (!name) return res.status(400).json({ error: 'Nome do álbum é obrigatório.' });
   if (name.length > 80) return res.status(400).json({ error: 'Nome muito longo (máx. 80).' });
+  const itemIds = Array.isArray(req.body?.itemIds) ? req.body.itemIds.map(String) : [];
   const album = await createAlbum(req.user.id, name);
-  res.status(201).json({ album });
+  if (itemIds.length) {
+    await addAlbumItems(req.user.id, album.id, itemIds);
+  }
+  const fresh = await getAlbum(req.user.id, album.id);
+  res.status(201).json({ album: fresh || album });
 }));
 
 app.get('/api/albums/:id', authRequired, asyncHandler(async (req, res) => {
