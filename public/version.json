@@ -1,6 +1,6 @@
 {
-  "version": "2.1.8",
-  "versionCode": 28,
-  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.8-28",
-  "notes": "Atualização 2.1.8: add-to-album button + fix build + glowing brand"
+  "version": "2.1.9",
+  "versionCode": 29,
+  "apkUrl": "https://fotos-salve.onrender.com/downloads/Fotos-Salve.apk?v=2.1.9-29",
+  "notes": "Atualizacao 2.1.9: botao Album no painel inferior (criar album com fotos existentes) + melhorias."
 }
